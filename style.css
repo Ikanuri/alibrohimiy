@@ -62,9 +62,9 @@ button { cursor: pointer; }
   height: 42px;
   place-items: center;
   flex: 0 0 auto;
-  border: 1px solid rgba(255,255,255,.2);
-  border-radius: 9px;
-  background: #000;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   object-fit: contain;
 }
 
@@ -121,7 +121,7 @@ button { cursor: pointer; }
 .session-user[hidden], .nav-item[hidden], .mobile-nav[hidden], .mobile-nav-item[hidden] { display: none !important; }
 .user-avatar { display: grid; width: 34px; height: 34px; margin-left: 17px; place-items: center; border-radius: 50%; color: var(--green-800); background: var(--green-100); font-size: 11px; font-weight: 700; }
 .mobile-brand { display: none; align-items: center; gap: 9px; }
-.brand-logo.small { width: 31px; height: 31px; border-radius: 7px; }
+.brand-logo.small { width: 31px; height: 31px; border-radius: 0; }
 
 .page-wrap { width: min(1200px, 100%); margin: 0 auto; padding: 26px 38px 48px; }
 .prototype-notice { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 25px; padding: 13px 15px; border: 1px solid #f1dfbd; border-radius: 10px; color: #76521f; background: var(--amber-bg); }
