@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123b32">
+  <title>Data Santri | Pondok Pesantren Al-ibrohimiy</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="/js/xlsx.full.min.js"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="Pondok Pesantren Al-ibrohimiy">
+        <img class="brand-logo" src="/pondok-logo.jpg" alt="Logo Pondok Pesantren Al-ibrohimiy">
+        <span class="brand-copy">
+          <strong>Al-ibrohimiy</strong>
+          <small>Sistem Data Santri</small>
+        </span>
+      </a>
+
+      <div class="nav-caption">MENU UTAMA</div>
+      <nav class="primary-nav" aria-label="Navigasi utama">
+        <button class="nav-item active" type="button" data-page="dashboard">
+          <span class="nav-icon">⌂</span><span>Ringkasan</span>
+        </button>
+        <button class="nav-item" type="button" data-page="students">
+          <span class="nav-icon">▤</span><span>Data santri</span>
+        </button>
+        <button class="nav-item" type="button" data-page="education">
+          <span class="nav-icon nav-icon-education" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m2 9.5 10-5.5 10 5.5-10 5.5-10-5.5ZM6 11.8v4.4c3.7 2.2 8.3 2.2 12 0v-4.4M22 9.5v5"/></svg></span><span>Pendidikan</span>
+        </button>
+        <button class="nav-item" type="button" data-page="finance">
+          <span class="nav-icon nav-icon-finance" aria-hidden="true">Rp</span><span>Keuangan</span>
+        </button>
+        <button class="nav-item" type="button" data-page="alumni">
+          <span class="nav-icon">◎</span><span>Alumni</span>
+        </button>
+        <button class="nav-item" type="button" data-page="admin">
+          <span class="nav-icon">⚙</span><span>Akun &amp; audit</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="institution-address">
+          <span class="pin-icon">⌖</span>
+          <span>Masaran, Sentol Daya,<br>Pragaan, Sumenep</span>
+        </div>
+        <div class="sidebar-version">DATA TERPUSAT · LOKAL</div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="mobile-brand">
+          <img class="brand-logo small" src="/pondok-logo.jpg" alt="">
+          <strong>Al-ibrohimiy</strong>
+        </div>
+        <div class="topbar-spacer"></div>
+        <div id="session-user" class="session-user" hidden>
+          <div><strong id="session-display-name"></strong><small id="session-role"></small></div>
+          <button id="session-change-password" class="button button-quiet button-small" type="button">Ganti sandi</button>
+          <button id="session-logout" class="button button-quiet button-small" type="button">Keluar</button>
+        </div>
+      </header>
+
+      <section class="page-wrap">
+        <div class="prototype-notice" role="status">
+          <span class="notice-icon">!</span>
+          <div>
+            <strong>Aplikasi masih dalam tahap integrasi — jangan masukkan data produksi.</strong>
+            <span>Data dimuat dari backend lokal. Pastikan seluruh alur, hak akses, pencadangan, dan konfigurasi server selesai sebelum menggunakan data santri sebenarnya.</span>
+          </div>
+        </div>
+        <div id="page-content"></div>
+      </section>
+    </main>
+  </div>
+
+  <nav class="mobile-nav" aria-label="Navigasi seluler">
+    <button class="mobile-nav-item" type="button" data-page="dashboard"><span>⌂</span>Ringkasan</button>
+    <button class="mobile-nav-item" type="button" data-page="students"><span>▤</span>Santri</button>
+    <button class="mobile-nav-item" type="button" data-page="education"><span class="nav-icon-education" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m2 9.5 10-5.5 10 5.5-10 5.5-10-5.5ZM6 11.8v4.4c3.7 2.2 8.3 2.2 12 0v-4.4M22 9.5v5"/></svg></span>Pendidikan</button>
+    <button class="mobile-nav-item" type="button" data-page="finance"><span class="nav-icon-finance" aria-hidden="true">Rp</span>Keuangan</button>
+    <button class="mobile-nav-item" type="button" data-page="alumni"><span>◎</span>Alumni</button>
+    <button class="mobile-nav-item" type="button" data-page="admin"><span>⚙</span>Akun</button>
+  </nav>
+
+  <dialog class="modal" id="student-modal" aria-labelledby="student-modal-title">
+    <form id="student-form" method="dialog" autocomplete="off">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">DATA SEKRETARIAT</p>
+          <h2 id="student-modal-title">Tambah santri</h2>
+        </div>
+        <button class="icon-button" type="button" data-close-modal aria-label="Tutup">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-section-title">Identitas santri</div>
+        <div class="form-grid">
+          <label class="field full-width">
+            <span>Nomor induk</span>
+            <input id="student-nis" type="text" readonly placeholder="Dibuat otomatis setelah disimpan">
+            <small>Nomor mengikuti tahun masuk Hijriah dan gender; nomor yang terbit tidak berubah otomatis.</small>
+          </label>
+          <label class="field full-width">
+            <span>NIK (opsional)</span>
+            <input id="student-nik" name="nik" type="text" inputmode="numeric" maxlength="16" pattern="[0-9]{16}" aria-describedby="student-nik-note">
+            <small id="student-nik-note">Isi 16 digit jika tersedia. Boleh dikosongkan, terutama untuk data alumni lama.</small>
+          </label>
+          <label class="field">
+            <span>Nama lengkap <b>*</b></span>
+            <input id="student-name" name="name" required maxlength="120">
+          </label>
+          <label class="field">
+            <span>Jenis kelamin <b>*</b></span>
+            <select id="student-gender" name="gender" required>
+              <option value="">Pilih jenis kelamin</option>
+              <option value="male">Laki-laki</option>
+              <option value="female">Perempuan</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Tanggal masuk Masehi <b>*</b></span>
+            <div class="date-picker-control">
+              <input id="entry-gregorian" class="date-picker-display" name="entryGregorian" type="text" inputmode="none" placeholder="DD/MM/YYYY" pattern="[0-3][0-9]/[0-1][0-9]/[0-9]{4}" data-date-display readonly required>
+              <button class="date-picker-trigger" type="button" data-open-date-picker="entry-gregorian" aria-label="Pilih tanggal masuk Masehi" title="Pilih tanggal">▦</button>
+              <input id="entry-gregorian-picker" class="date-picker-native" type="date" data-native-date-picker="entry-gregorian" tabindex="-1" aria-hidden="true">
+            </div>
+          </label>
+          <label class="field">
+            <span>Tanggal masuk Hijriah <b>*</b></span>
+            <input id="entry-hijri" name="entryHijri" type="text" inputmode="numeric" placeholder="DD/MM/YYYY" pattern="[0-3][0-9]/[0-1][0-9]/[0-9]{4}" required>
+          </label>
+          <p id="entry-date-note" class="field-note full-width">Isi tanggal Hijriah manual dengan format DD/MM/YYYY. Tanggal Masehi dapat dipilih melalui ikon kalender; hasil konversi perlu diperiksa sesuai kalender Kemenag.</p>
+          <label class="date-manual-toggle full-width">
+            <input id="manual-date-pair" type="checkbox">
+            <span>Koreksi manual: jangan sinkronkan otomatis kedua tanggal</span>
+          </label>
+          <label class="field">
+            <span>Tempat lahir</span>
+            <input id="birth-place" name="birthPlace" maxlength="100">
+          </label>
+          <label class="field">
+            <span>Tanggal lahir</span>
+            <div class="date-picker-control has-clear">
+              <input id="birth-date" class="date-picker-display" name="birthDate" type="text" inputmode="none" placeholder="DD/MM/YYYY" pattern="[0-3][0-9]/[0-1][0-9]/[0-9]{4}" data-date-display readonly>
+              <button class="date-picker-trigger" type="button" data-open-date-picker="birth-date" aria-label="Pilih tanggal lahir" title="Pilih tanggal">▦</button>
+              <button class="date-picker-clear" type="button" data-clear-date-picker="birth-date" aria-label="Hapus tanggal lahir" title="Hapus tanggal">×</button>
+              <input id="birth-date-picker" class="date-picker-native" type="date" data-native-date-picker="birth-date" tabindex="-1" aria-hidden="true">
+            </div>
+          </label>
+        </div>
+
+        <div class="form-section-title section-spaced">Alamat dan keluarga</div>
+        <div class="form-grid">
+          <label class="field">
+            <span>Provinsi <b>*</b></span>
+            <select id="province" name="provinceCode" required disabled>
+              <option value="">Memuat daftar provinsi...</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Kabupaten/kota <b>*</b></span>
+            <select id="regency" name="regencyCode" required disabled>
+              <option value="">Pilih provinsi terlebih dahulu</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Kecamatan <b>*</b></span>
+            <select id="district" name="districtCode" required disabled>
+              <option value="">Pilih kabupaten/kota terlebih dahulu</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Desa/kelurahan <b>*</b></span>
+            <select id="village" name="villageCode" required disabled>
+              <option value="">Pilih kecamatan terlebih dahulu</option>
+            </select>
+          </label>
+          <p id="address-status" class="field-note full-width" role="status">Daftar wilayah akan dimuat saat formulir dibuka.</p>
+          <label class="field full-width">
+            <span>Dusun (isi manual)</span>
+            <input id="hamlet" name="hamlet" maxlength="100">
+          </label>
+          <label class="field">
+            <span>Nama ayah</span>
+            <input id="father-name" name="fatherName" maxlength="120">
+          </label>
+          <label class="field">
+            <span>Nama ibu</span>
+            <input id="mother-name" name="motherName" maxlength="120">
+          </label>
+          <label class="field full-width">
+            <span>Kontak orang tua</span>
+             <input id="parent-contact" name="parentContact" type="tel" maxlength="30">
+          </label>
+        </div>
+
+        <div class="form-section-title section-spaced">Penempatan dan status</div>
+        <div class="form-grid">
+          <label class="field">
+            <span>Tingkatan kelas</span>
+            <select id="class-level" name="classLevel">
+              <option value="">Pilih tingkatan</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Nama kelas/rombongan</span>
+            <input id="class-section" name="classSection" maxlength="50" list="class-section-suggestions" placeholder="Contoh: A">
+            <datalist id="class-section-suggestions"></datalist>
+          </label>
+          <label class="field full-width">
+            <span>Kamar</span>
+            <select id="student-room" name="room"><option value="">Pilih kamar</option></select>
+          </label>
+          <label class="field full-width">
+            <span>Status</span>
+            <select id="student-status" name="status">
+              <option value="santri">Santri</option>
+              <option value="alumni">Alumni</option>
+            </select>
+          </label>
+          <p id="status-change-wrap" class="full-width" hidden>
+            <label class="field">
+              <span>Alasan perubahan status <b>*</b></span>
+              <input id="status-change-reason" maxlength="500" placeholder="Tuliskan alasan perubahan status">
+            </label>
+          </p>
+        </div>
+
+        <div id="alumni-fields-wrap" hidden>
+          <div class="form-section-title section-spaced">Informasi alumni</div>
+          <div class="form-grid">
+            <label class="field full-width">
+              <span>Nomor kontak pribadi (opsional)</span>
+               <input id="alumni-contact" name="alumniContact" type="tel" maxlength="40" placeholder="Nomor HP/WhatsApp pribadi alumni">
+            </label>
+            <label class="field full-width">
+              <span>Tanggal boyong</span>
+              <div class="date-picker-control has-clear">
+                <input id="departure-date" class="date-picker-display" name="departureDate" type="text" inputmode="none" placeholder="DD/MM/YYYY" pattern="[0-3][0-9]/[0-1][0-9]/[0-9]{4}" data-date-display readonly>
+                <button class="date-picker-trigger" type="button" data-open-date-picker="departure-date" aria-label="Pilih tanggal boyong" title="Pilih tanggal">▦</button>
+                <button class="date-picker-clear" type="button" data-clear-date-picker="departure-date" aria-label="Hapus tanggal boyong" title="Hapus tanggal">×</button>
+                <input id="departure-date-picker" class="date-picker-native" type="date" data-native-date-picker="departure-date" tabindex="-1" aria-hidden="true">
+              </div>
+            </label>
+            <label class="date-manual-toggle full-width">
+              <input id="student-deceased" name="isDeceased" type="checkbox">
+              <span>Sudah wafat / almarhum</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="family-card-wrap" hidden>
+          <div class="form-section-title section-spaced">Pemeriksaan Kartu Keluarga (KK)</div>
+          <div class="form-grid">
+            <label class="field full-width">
+              <span>Status setor Kartu Keluarga (KK)</span>
+              <select id="family-card-status" name="familyCardStatus">
+                <option value="pending">KK belum disetor</option>
+                <option value="verified">KK sudah disetor</option>
+              </select>
+              <small id="family-card-meta">KK ini akan menjadi arsip sekretaris di kantor tanpa harus difoto dan disimpan di sistem.</small>
+            </label>
+          </div>
+        </div>
+
+        <div id="residence-history-wrap" hidden>
+          <div class="form-section-title section-spaced">Riwayat tempat tinggal</div>
+          <div id="residence-history-list" class="residence-history-list"></div>
+        </div>
+        <div id="placement-history-wrap" hidden>
+          <div class="form-section-title section-spaced">Riwayat kelas dan kamar</div>
+          <div id="placement-history-list" class="residence-history-list"></div>
+        </div>
+
+        <div id="form-error" class="form-error" role="alert" hidden></div>
+        <p id="nis-correction-wrap" class="correction-wrap" hidden>
+          <label class="field">
+            <span>Alasan penerbitan nomor pengganti <b>*</b></span>
+            <input id="nis-correction-reason" maxlength="250" placeholder="Tuliskan alasan koreksi">
+          </label>
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button class="button button-quiet" type="button" data-close-modal>Batal</button>
+        <button class="button button-primary" type="submit">Simpan data</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="modal modal-compact" id="password-modal" aria-labelledby="password-modal-title">
+    <form id="password-form" method="dialog" autocomplete="off">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">KEAMANAN AKUN</p>
+          <h2 id="password-modal-title">Ganti kata sandi</h2>
+        </div>
+        <button class="icon-button" type="button" data-close-password-modal aria-label="Tutup">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <label class="field full-width">
+            <span>Kata sandi saat ini <b>*</b></span>
+             <input id="current-password" name="currentPassword" type="password" required autocomplete="off">
+          </label>
+          <label class="field full-width">
+            <span>Kata sandi baru (16–72 karakter) <b>*</b></span>
+             <input id="new-password" name="newPassword" type="password" required minlength="16" maxlength="72" autocomplete="off">
+          </label>
+          <label class="field full-width">
+            <span>Ulangi kata sandi baru <b>*</b></span>
+             <input id="confirm-password" name="confirmPassword" type="password" required minlength="16" maxlength="72" autocomplete="off">
+          </label>
+        </div>
+        <p class="field-note section-spaced">Setelah kata sandi diganti, semua sesi aktif akan ditutup dan Anda perlu masuk ulang.</p>
+        <div id="password-form-error" class="form-error" role="alert" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button class="button button-quiet" type="button" data-close-password-modal>Batal</button>
+        <button class="button button-primary" type="submit">Simpan kata sandi</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal modal-compact" id="reset-password-modal" aria-labelledby="reset-password-modal-title">
+    <form id="reset-password-form" method="dialog" autocomplete="off">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">SUPER ADMIN</p>
+          <h2 id="reset-password-modal-title">Reset kata sandi admin</h2>
+        </div>
+        <button class="icon-button" type="button" data-close-reset-modal aria-label="Tutup">×</button>
+      </div>
+      <div class="modal-body">
+        <p id="reset-password-target" class="page-subtitle"></p>
+        <div class="form-grid section-spaced">
+          <label class="field full-width">
+            <span>Kata sandi baru (16–72 karakter) <b>*</b></span>
+             <input id="reset-new-password" name="password" type="password" required minlength="16" maxlength="72" autocomplete="off">
+          </label>
+        </div>
+        <div id="reset-password-error" class="form-error" role="alert" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button class="button button-quiet" type="button" data-close-reset-modal>Batal</button>
+        <button class="button button-primary" type="submit">Reset kata sandi</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="import-result-modal" aria-labelledby="import-result-title">
+    <div class="modal-header">
+      <div>
+        <p class="eyebrow">IMPORT EXCEL</p>
+        <h2 id="import-result-title">Hasil import data santri</h2>
+      </div>
+      <button class="icon-button" type="button" data-close-import-modal aria-label="Tutup">×</button>
+    </div>
+    <div class="modal-body" id="import-result-body">
+    </div>
+    <div class="modal-footer">
+      <button class="button button-quiet" type="button" data-close-import-modal>Tutup</button>
+    </div>
+  </dialog>
+</body>
+</html>

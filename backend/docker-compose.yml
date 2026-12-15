@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-alibrohimiy}
+      POSTGRES_USER: ${POSTGRES_USER:-alibrohimiy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in backend/.env}
+    ports:
+      - "127.0.0.1:${PGPORT:-5432}:5432"
+    volumes:
+      - alibrohimiy-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-alibrohimiy} -d ${POSTGRES_DB:-alibrohimiy}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  alibrohimiy-postgres:
