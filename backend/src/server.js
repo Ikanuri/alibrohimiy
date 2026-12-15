@@ -368,6 +368,30 @@ app.post('/api/admin/users/:id/reset-password', requireAuth, requireCsrf, requir
   res.status(204).end();
 }));
 
+app.delete('/api/admin/users/:id', requireAuth, requireCsrf, requireRoles('superadmin'), asyncRoute(async (req, res) => {
+  const { id } = req.params;
+  await transaction(async client => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('alibrohimiy:superadmin-roster'))");
+    const found = await client.query('SELECT id, email, display_name, role, is_active FROM app_users WHERE id = $1 FOR UPDATE', [id]);
+    if (!found.rowCount) throw new ApiError(404, 'Admin tidak ditemukan.');
+    const target = found.rows[0];
+    if (id === req.auth.user.id) throw new ApiError(400, 'Akun yang sedang digunakan tidak dapat dihapus.');
+    if (target.role === 'superadmin' && target.is_active) {
+      const count = await client.query(
+        "SELECT count(*)::int AS count FROM app_users WHERE role = 'superadmin' AND is_active = true"
+      );
+      if (count.rows[0].count <= 1) throw new ApiError(400, 'Setidaknya satu super admin aktif harus dipertahankan.');
+    }
+    await audit(client, req, 'delete', 'app_user', id, {
+      email: target.email,
+      displayName: target.display_name,
+      role: target.role
+    });
+    await client.query('DELETE FROM app_users WHERE id = $1', [id]);
+  });
+  res.status(204).end();
+}));
+
 app.patch('/api/admin/users/:id', requireAuth, requireCsrf, requireRoles('superadmin'), asyncRoute(async (req, res) => {
   const { id } = req.params;
   const user = await transaction(async client => {
@@ -1597,8 +1621,8 @@ app.get('/api/education/comments', requireAuth, requireRoles('superadmin', 'educ
     ? cleanText(req.query.studentId, 36, 'ID santri', { optional: false })
     : null;
   const result = await pool.query(
-    `SELECT c.*, u.display_name AS author_name
-     FROM teacher_comments c JOIN app_users u ON u.id = c.author_id
+    `SELECT c.*, COALESCE(u.display_name, 'Akun dihapus') AS author_name
+     FROM teacher_comments c LEFT JOIN app_users u ON u.id = c.author_id
      WHERE ($1::uuid IS NULL OR c.student_id = $1)
      ORDER BY c.comment_date DESC, c.created_at DESC
      LIMIT 1000`,

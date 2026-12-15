@@ -2618,7 +2618,7 @@ function renderAdmin() {
       <td>
         <div class="inline-actions">
           <button class="table-action" type="button" data-admin-reset="${escapeHtml(user.id)}">Reset sandi</button>
-          ${!isSelf ? `<button class="table-action" type="button" data-admin-toggle="${escapeHtml(user.id)}" data-active="${user.is_active ? 'true' : 'false'}">${user.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>` : '<span class="secondary-text">Akun aktif Anda</span>'}
+          ${!isSelf ? `<button class="table-action" type="button" data-admin-toggle="${escapeHtml(user.id)}" data-active="${user.is_active ? 'true' : 'false'}">${user.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button><button class="table-action table-action-danger" type="button" data-admin-delete="${escapeHtml(user.id)}">Hapus akun</button>` : '<span class="secondary-text">Akun aktif Anda</span>'}
         </div>
       </td>
     </tr>`;
@@ -3009,6 +3009,9 @@ function bindPageActions() {
   }));
   document.querySelectorAll('[data-admin-toggle]').forEach(button => button.addEventListener('click', () => {
     toggleAdminUserActive(button.dataset.adminToggle, button.dataset.active !== 'true');
+  }));
+  document.querySelectorAll('[data-admin-delete]').forEach(button => button.addEventListener('click', () => {
+    deleteAdminUser(button.dataset.adminDelete);
   }));
   document.querySelectorAll('[data-admin-reset]').forEach(button => button.addEventListener('click', () => {
     openResetPasswordModal(button.dataset.adminReset);
@@ -3720,6 +3723,20 @@ async function toggleAdminUserActive(userId, isActive) {
       method: 'PATCH',
       body: { isActive }
     });
+    adminUsersLoaded = false;
+    await loadAdminData();
+  } catch (error) {
+    adminError = error.message;
+    render();
+  }
+}
+
+async function deleteAdminUser(userId) {
+  if (activeRole !== 'superadmin') return;
+  const user = adminUsers.find(item => item.id === userId);
+  if (!user || !window.confirm(`Hapus akun ${user.display_name} (${user.email}) secara permanen? Tindakan ini tidak dapat dibatalkan.`)) return;
+  try {
+    await financeApi(`/admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' });
     adminUsersLoaded = false;
     await loadAdminData();
   } catch (error) {
