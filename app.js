@@ -61,6 +61,9 @@ let studentFilter = 'santri';
 let studentGenderFilter = 'all';
 let studentSort = 'name';
 let studentSearchQuery = '';
+let studentFilterRegency = '';
+let studentFilterDistrict = '';
+let studentFilterVillage = '';
 let alumniSearchQuery = '';
 let alumniSort = 'nis';
 let alumniFilterDeceased = 'alive';
@@ -299,6 +302,14 @@ function apiTimestamp(value) {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
+function formatIndonesianAddressName(value) {
+  return String(value || '').trim().replace(/[\p{L}\p{N}]+/gu, word => {
+    if (/^[A-Z0-9]{2,}$/u.test(word)) return word;
+    const lower = word.toLocaleLowerCase('id-ID');
+    return lower.replace(/^\p{L}/u, character => character.toLocaleUpperCase('id-ID'));
+  });
+}
+
 function mapApiStudent(row) {
   return {
     id: row.id,
@@ -312,13 +323,13 @@ function mapApiStudent(row) {
     birthPlace: row.birth_place || '',
     birthDate: apiDate(row.birth_date),
     provinceCode: row.province_code || '',
-    province: row.province || '',
+    province: formatIndonesianAddressName(row.province),
     regencyCode: row.regency_code || '',
-    regency: row.regency || '',
+    regency: formatIndonesianAddressName(row.regency),
     districtCode: row.district_code || '',
-    district: row.district || '',
+    district: formatIndonesianAddressName(row.district),
     villageCode: row.village_code || '',
-    village: row.village || '',
+    village: formatIndonesianAddressName(row.village),
     hamlet: row.hamlet || '',
     fatherName: row.father_name || '',
     motherName: row.mother_name || '',
@@ -516,7 +527,7 @@ function normalizeAddressPayload(payload) {
     if (!item || typeof item.code !== 'string' || typeof item.name !== 'string') {
       throw new Error('Ada entri wilayah yang tidak memiliki kode atau nama.');
     }
-    return { code: item.code, name: item.name };
+    return { code: item.code, name: formatIndonesianAddressName(item.name) };
   });
   if (!items.length) throw new Error('Server tidak mengembalikan daftar wilayah.');
   return { items, updatedAt: typeof payload.meta?.updated_at === 'string' ? payload.meta.updated_at : '' };
@@ -1099,14 +1110,14 @@ function renderDashboardGeoPanel(gender, label) {
   const regions = geography?.regions || [];
   const breadcrumb = [
     `<button type="button" data-region-back="${gender}:regency">Semua Kabupaten</button>`,
-    ...(path.regency ? [`<button type="button" data-region-back="${gender}:${path.district ? 'district' : 'regency'}">− ${escapeHtml(path.regency)}</button>`] : []),
-    ...(path.district ? [`<button type="button" data-region-back="${gender}:district">− ${escapeHtml(path.district)}</button>`] : [])
+    ...(path.regency ? [`<button type="button" data-region-back="${gender}:${path.district ? 'district' : 'regency'}">− ${escapeHtml(formatIndonesianAddressName(path.regency))}</button>`] : []),
+    ...(path.district ? [`<button type="button" data-region-back="${gender}:district">− ${escapeHtml(formatIndonesianAddressName(path.district))}</button>`] : [])
   ].join('<span class="dashboard-breadcrumb-separator">›</span>');
   const rows = regions.map(row => {
     const canDrill = level !== 'village';
     const name = canDrill
-      ? `<button type="button" class="dashboard-region-link" data-region-open data-region-gender="${gender}" data-region-level="${level}" data-region-name="${escapeHtml(row.name)}"><span class="dashboard-region-expand">+</span>${escapeHtml(row.name)}</button>`
-      : `<span class="dashboard-village-name">${escapeHtml(row.name)}</span>`;
+      ? `<button type="button" class="dashboard-region-link" data-region-open data-region-gender="${gender}" data-region-level="${level}" data-region-name="${escapeHtml(row.name)}"><span class="dashboard-region-expand">+</span>${escapeHtml(formatIndonesianAddressName(row.name))}</button>`
+      : `<span class="dashboard-village-name">${escapeHtml(formatIndonesianAddressName(row.name))}</span>`;
     return `<tr class="dashboard-region-level-${level}"><td>${name}</td><td class="dashboard-count-cell">${Number(row.count).toLocaleString('id-ID')}</td></tr>`;
   }).join('');
   const heading = level === 'regency' ? 'Kabupaten' : level === 'district' ? 'Kecamatan' : 'Desa';
@@ -1155,6 +1166,20 @@ function renderStudents() {
     : '';
   const exportButton = canImportExport ? '<button class="button button-quiet button-small table-export-btn" type="button" data-export-students>⬇ Export Excel</button>' : '';
   const visible = visibleStudents(studentSearchQuery);
+  const totalByStudentStatus = studentFilter === 'all'
+    ? students.length
+    : students.filter(student => student.status === studentFilter).length;
+  const studentCountLabel = studentFilter === 'alumni' ? 'alumni' : studentFilter === 'all' ? 'data' : 'santri';
+  const regencies = [...new Set(students.map(student => student.regency).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+  const districts = studentFilterRegency
+    ? [...new Set(students.filter(student => student.regency === studentFilterRegency).map(student => student.district).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'))
+    : [];
+  const villages = studentFilterDistrict
+    ? [...new Set(students.filter(student => student.regency === studentFilterRegency && student.district === studentFilterDistrict).map(student => student.village).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'))
+    : [];
+  const regencyOptions = `<option value="">Semua kabupaten</option>${regencies.map(name => `<option value="${escapeHtml(name)}" ${studentFilterRegency === name ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('')}`;
+  const districtOptions = `<option value="">Semua kecamatan</option>${districts.map(name => `<option value="${escapeHtml(name)}" ${studentFilterDistrict === name ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('')}`;
+  const villageOptions = `<option value="">Semua desa</option>${villages.map(name => `<option value="${escapeHtml(name)}" ${studentFilterVillage === name ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('')}`;
   return `
     <div class="page-heading">
       <div>
@@ -1165,12 +1190,15 @@ function renderStudents() {
       <div class="page-actions-right">${addButton}</div>
     </div>
     <section class="panel">
-      <div class="table-tools">
+      <div class="table-tools student-table-tools">
         <label class="search-box">
           <span class="search-icon">⌕</span>
           <input id="student-search" type="search" value="${escapeHtml(studentSearchQuery)}" placeholder="Cari nama, nomor induk, kelas, atau kamar..." aria-label="Cari data santri">
         </label>
-        <div class="student-table-controls">
+        <span class="secondary-text student-count" data-student-count>${visible.length} dari ${totalByStudentStatus} ${studentCountLabel}</span>
+        ${importTemplateButtons}
+      </div>
+      <div class="alumni-filter-bar">
           <label class="sort-control"><span>Status</span><select id="student-status-filter" aria-label="Filter status santri">
             <option value="santri" ${studentFilter === 'santri' ? 'selected' : ''}>Santri</option>
             <option value="alumni" ${studentFilter === 'alumni' ? 'selected' : ''}>Alumni</option>
@@ -1187,8 +1215,11 @@ function renderStudents() {
             <option value="room" ${studentSort === 'room' ? 'selected' : ''}>Kamar</option>
             <option value="class" ${studentSort === 'class' ? 'selected' : ''}>Kelas</option>
           </select></label>
-        </div>
-        ${importTemplateButtons}
+      </div>
+      <div class="alumni-filter-bar alumni-filter-bar-location">
+        <label class="sort-control"><span>Kabupaten</span><select id="student-filter-regency">${regencyOptions}</select></label>
+        <label class="sort-control" ${!studentFilterRegency ? 'hidden' : ''}><span>Kecamatan</span><select id="student-filter-district">${districtOptions}</select></label>
+        <label class="sort-control" ${!studentFilterDistrict ? 'hidden' : ''}><span>Desa</span><select id="student-filter-village">${villageOptions}</select></label>
       </div>
       <div id="student-table-region">${visible.length ? studentTable(visible) : emptyState('Data belum tersedia', canAdd ? 'Gunakan tombol “Tambah santri” untuk mendaftarkan data ke server.' : 'Belum ada data yang dapat ditampilkan.', '▤')}</div>
       ${exportButton ? `<div class="table-footer-actions">${exportButton}</div>` : ''}
@@ -1235,6 +1266,9 @@ function visibleStudents(query = '') {
   return sortStudents(students.filter(student => {
     if (studentFilter !== 'all' && student.status !== studentFilter) return false;
     if (studentGenderFilter !== 'all' && student.gender !== studentGenderFilter) return false;
+    if (studentFilterRegency && student.regency !== studentFilterRegency) return false;
+    if (studentFilterDistrict && student.district !== studentFilterDistrict) return false;
+    if (studentFilterVillage && student.village !== studentFilterVillage) return false;
     if (!normalizedQuery) return true;
     return [student.name, student.nis, studentClass(student), student.room]
       .some(value => String(value || '').toLocaleLowerCase('id').includes(normalizedQuery));
@@ -2675,6 +2709,10 @@ function bindPageActions() {
     const filtered = visibleStudents(query);
     const region = document.getElementById('student-table-region');
     region.innerHTML = filtered.length ? studentTable(filtered) : emptyState('Tidak ada hasil', 'Coba kata pencarian atau filter status lain.', '⌕');
+    const countEl = document.querySelector('[data-student-count]');
+    const total = studentFilter === 'all' ? students.length : students.filter(student => student.status === studentFilter).length;
+    const label = studentFilter === 'alumni' ? 'alumni' : studentFilter === 'all' ? 'data' : 'santri';
+    if (countEl) countEl.textContent = `${filtered.length} dari ${total} ${label}`;
     bindStudentActions(region);
   };
   if (search) search.addEventListener('input', () => {
@@ -2746,6 +2784,24 @@ function bindPageActions() {
   const studentGenderFilterEl = document.getElementById('student-gender-filter');
   if (studentGenderFilterEl) studentGenderFilterEl.addEventListener('change', () => {
     studentGenderFilter = studentGenderFilterEl.value;
+    refreshStudentTable(studentSearchQuery);
+  });
+  const studentRegencyEl = document.getElementById('student-filter-regency');
+  if (studentRegencyEl) studentRegencyEl.addEventListener('change', () => {
+    studentFilterRegency = studentRegencyEl.value;
+    studentFilterDistrict = '';
+    studentFilterVillage = '';
+    render();
+  });
+  const studentDistrictEl = document.getElementById('student-filter-district');
+  if (studentDistrictEl) studentDistrictEl.addEventListener('change', () => {
+    studentFilterDistrict = studentDistrictEl.value;
+    studentFilterVillage = '';
+    render();
+  });
+  const studentVillageEl = document.getElementById('student-filter-village');
+  if (studentVillageEl) studentVillageEl.addEventListener('change', () => {
+    studentFilterVillage = studentVillageEl.value;
     refreshStudentTable(studentSearchQuery);
   });
   document.querySelectorAll('[data-add-student]').forEach(button => button.addEventListener('click', () => openStudentModal()));
