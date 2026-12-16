@@ -1337,15 +1337,25 @@ function downloadBlob(blob, filename) {
   URL.revokeObjectURL(url);
 }
 
+function excelFilenamePart(value) {
+  return String(value || '').trim().toLocaleLowerCase('id-ID')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 function exportStudentsExcel() {
   try {
     const list = visibleStudents(studentSearchQuery);
     if (!list.length) { window.alert('Tidak ada data yang sesuai filter untuk diekspor.'); return; }
     const today = new Date().toISOString().slice(0, 10);
     const parts = ['data-santri'];
-    if (studentFilter !== 'all') parts.push(studentFilter);
-    if (studentGenderFilter !== 'all') parts.push(studentGenderFilter);
-    if (studentSort !== 'name') parts.push(`urut-${studentSort}`);
+    parts.push(studentFilter === 'all' ? 'semua-status' : excelFilenamePart(studentFilter));
+    parts.push(({ all: 'semua-kelamin', male: 'putra', female: 'putri' })[studentGenderFilter] || excelFilenamePart(studentGenderFilter));
+    if (studentFilterRegency) parts.push(excelFilenamePart(studentFilterRegency));
+    if (studentFilterDistrict) parts.push(excelFilenamePart(studentFilterDistrict));
+    if (studentFilterVillage) parts.push(excelFilenamePart(studentFilterVillage));
+    if (studentSearchQuery.trim()) parts.push(`cari-${excelFilenamePart(studentSearchQuery)}`);
+    parts.push(`urut-${excelFilenamePart({ name: 'nama', nis: 'nomor-induk', room: 'kamar', class: 'kelas' }[studentSort] || studentSort)}`);
     parts.push(today);
     downloadBlob(buildExcelBlob(list), `${parts.join('-')}.xlsx`);
   } catch (err) {
@@ -1359,11 +1369,13 @@ function exportAlumniExcel() {
     if (!list.length) { window.alert('Tidak ada data yang sesuai filter untuk diekspor.'); return; }
     const today = new Date().toISOString().slice(0, 10);
     const parts = ['data-alumni'];
-    if (alumniFilterDeceased !== 'alive') parts.push(alumniFilterDeceased);
-    if (alumniFilterGender !== 'all') parts.push(alumniFilterGender);
-    if (alumniFilterRegency) parts.push(alumniFilterRegency.replace(/\s+/g, '_'));
-    if (alumniFilterDistrict) parts.push(alumniFilterDistrict.replace(/\s+/g, '_'));
-    if (alumniFilterVillage) parts.push(alumniFilterVillage.replace(/\s+/g, '_'));
+    parts.push(({ alive: 'masih-hidup', deceased: 'sudah-wafat', all: 'semua-status' })[alumniFilterDeceased]);
+    parts.push(({ all: 'semua-kelamin', male: 'putra', female: 'putri' })[alumniFilterGender] || excelFilenamePart(alumniFilterGender));
+    if (alumniFilterRegency) parts.push(excelFilenamePart(alumniFilterRegency));
+    if (alumniFilterDistrict) parts.push(excelFilenamePart(alumniFilterDistrict));
+    if (alumniFilterVillage) parts.push(excelFilenamePart(alumniFilterVillage));
+    if (alumniSearchQuery.trim()) parts.push(`cari-${excelFilenamePart(alumniSearchQuery)}`);
+    parts.push(`urut-${excelFilenamePart(alumniSort === 'nis' ? 'nomor-induk' : alumniSort === 'name' ? 'nama' : alumniSort)}`);
     parts.push(today);
     downloadBlob(buildExcelBlob(list), `${parts.join('-')}.xlsx`);
   } catch (err) {
