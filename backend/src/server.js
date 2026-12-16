@@ -605,7 +605,7 @@ const EXCEL_COLUMNS = [
   { key: 'nis',           header: 'No. Induk',               example: '(kosong = otomatis)' },
   { key: 'nik',           header: 'NIK',                     example: '3529010101000001' },
   { key: 'name',          header: 'Nama *',                  example: 'Ahmad Fauzi' },
-  { key: 'gender',        header: 'Jenis Kelamin *',         example: 'male / female' },
+  { key: 'gender',        header: 'Jenis Kelamin *',         example: 'Putra / Putri' },
   { key: 'status',        header: 'Status *',                example: 'santri / alumni' },
   { key: 'entryGregorian',header: 'Tgl Masuk Masehi',        example: '15/07/2024' },
   { key: 'entryHijri',    header: 'Tgl Masuk Hijriah',       example: '09/01/1446' },
@@ -624,7 +624,7 @@ const EXCEL_COLUMNS = [
   { key: 'room',          header: 'Kamar',                   example: 'A1' },
   { key: 'departureDate', header: 'Tgl Boyong',              example: '01/06/2026' },
   { key: 'alumniContact', header: 'Kontak Alumni',           example: '08129876543' },
-  { key: 'isDeceased',    header: 'Sudah Wafat',             example: 'false / true' },
+  { key: 'isDeceased',    header: 'Sudah Wafat',             example: 'Wafat / Belum' },
 ];
 
 // Template kosong untuk diisi pengguna
@@ -714,16 +714,21 @@ app.post('/api/students/import', requireAuth, requireCsrf, requireRoles('superad
       const val = row[excelHeader] ?? row[excelHeader + ' *'] ?? '';
       body[jsKey] = ['entryGregorian', 'birthDate', 'departureDate'].includes(jsKey)
         ? dmyToIso(val, { date1904 })
-        : String(val).trim();
+      : String(val).trim();
     }
+
+    const genderValue = String(body.gender || '').trim().toLocaleLowerCase('id-ID');
+    if (['putra', 'laki-laki', 'laki laki'].includes(genderValue)) body.gender = 'male';
+    else if (['putri', 'perempuan'].includes(genderValue)) body.gender = 'female';
 
     // Parse semua tanggal dari DD/MM/YYYY → ISO YYYY-MM-DD
     for (const key of ['entryGregorian', 'entryHijri', 'birthDate', 'departureDate']) {
       body[key] = dmyToIso(body[key], { date1904 }) || undefined;
     }
 
-    // Konversi isDeceased ke boolean
-    body.isDeceased = body.isDeceased === 'true' || body.isDeceased === '1' || body.isDeceased === 'ya';
+    // Terima format ekspor (Wafat/Belum) dan format lama (true/false).
+    const deceasedValue = String(body.isDeceased || '').trim().toLocaleLowerCase('id-ID');
+    body.isDeceased = ['wafat', 'true', '1', 'ya'].includes(deceasedValue);
 
     // Kosongkan string kosong agar jadi undefined di validator
     for (const key of ['nik', 'birthDate', 'departureDate']) {
