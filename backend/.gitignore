@@ -1,0 +1,6 @@
+.env
+vendor/
+storage/cache/
+*.log
+*.sql.gz
+*.dump

@@ -1,0 +1,29 @@
+{
+  "name": "alibrohimiy/backend",
+  "description": "Backend PHP & MySQL untuk Pondok Pesantren Al-ibrohimiy",
+  "type": "project",
+  "require": {
+    "php": ">=8.1",
+    "ext-json": "*",
+    "ext-mbstring": "*",
+    "ext-pdo": "*",
+    "ext-pdo_mysql": "*",
+    "ext-zip": "*"
+  },
+  "suggest": {
+    "ext-curl": "Untuk memuat daftar wilayah dari wilayah.id lebih cepat",
+    "ext-intl": "Untuk konversi otomatis tanggal Masehi ke Hijriah (Umm al-Qura) saat import Excel",
+    "phpoffice/phpspreadsheet": "Opsional jika perlu membaca file Excel format .xls lama selain .xlsx"
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "src/"
+    }
+  },
+  "scripts": {
+    "migrate": "php bin/migrate.php",
+    "bootstrap:admin": "php bin/bootstrap-admin.php",
+    "test": "php test/DomainTest.php",
+    "start": "php -S 0.0.0.0:3000 router.php"
+  }
+}

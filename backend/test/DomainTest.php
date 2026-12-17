@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/src/Autoload.php';
+
+use App\ApiError;
+use App\Domain;
+use App\QrCode;
+use App\Uuid;
+use App\XlsxHelper;
+
+$passed = 0;
+$failed = 0;
+
+function runTest(string $name, callable $fn): void
+{
+    global $passed, $failed;
+    try {
+        $fn();
+        $passed++;
+        echo "PASS: {$name}\n";
+    } catch (Throwable $e) {
+        $failed++;
+        fwrite(STDERR, "FAIL: {$name} - {$e->getMessage()}\n");
+    }
+}
+
+function assertSameValue(mixed $expected, mixed $actual, string $msg = ''): void
+{
+    if ($expected !== $actual) {
+        $exp = var_export($expected, true);
+        $act = var_export($actual, true);
+        throw new RuntimeException(($msg !== '' ? "{$msg}: " : '') . "Expected {$exp}, got {$act}");
+    }
+}
+
+function assertThrowsApiError(callable $fn, int $expectedStatus): void
+{
+    try {
+        $fn();
+    } catch (ApiError $e) {
+        assertSameValue($expectedStatus, $e->status, 'Unexpected ApiError status');
+        return;
+    }
+    throw new RuntimeException("Expected ApiError({$expectedStatus}) but nothing was thrown.");
+}
+
+runTest('NIS uses gender-coded blocks and rolls over after 999', static function (): void {
+    assertSameValue('14440000', Domain::formatNis('1444', 'male', 0));
+    assertSameValue('14440999', Domain::formatNis('1444', 'male', 999));
+    assertSameValue('14442000', Domain::formatNis('1444', 'male', 1000));
+    assertSameValue('14441999', Domain::formatNis('1444', 'female', 999));
+    assertSameValue('14443000', Domain::formatNis('1444', 'female', 1000));
+});
+
+runTest('NIS keeps a unique extended format after all one-digit blocks are used', static function (): void {
+    $maleNis = Domain::formatNis('1445', 'male', 5000);
+    $femaleNis = Domain::formatNis('1445', 'female', 5000);
+    assertSameValue('144505000', $maleNis);
+    assertSameValue('144515000', $femaleNis);
+    assertSameValue(5000, Domain::parseExistingOrdinal($maleNis, '1445', 'male'));
+    assertSameValue(5000, Domain::parseExistingOrdinal($femaleNis, '1445', 'female'));
+});
+
+runTest('date validation accepts Hijri day 30 and rejects invalid day ranges', static function (): void {
+    assertSameValue('1445-09-30', Domain::validateIsoDate('1445-09-30', 'Tanggal Hijriah', false, true));
+    assertThrowsApiError(static fn () => Domain::validateIsoDate('1445-09-31', 'Tanggal Hijriah', false, true), 400);
+    assertThrowsApiError(static fn () => Domain::validateIsoDate('2024-02-30', 'Tanggal Masehi'), 400);
+});
+
+runTest('academic year must contain two consecutive Hijri years', static function (): void {
+    assertSameValue(true, Domain::validAcademicYear('1444-1445'));
+    assertSameValue(false, Domain::validAcademicYear('1444-1446'));
+    assertSameValue(false, Domain::validAcademicYear('1444'));
+});
+
+runTest('NIK is optional but must contain exactly 16 digits when supplied', static function (): void {
+    assertSameValue(null, Domain::validateNik(null));
+    assertSameValue(null, Domain::validateNik(''));
+    assertSameValue('0012345678901234', Domain::validateNik('0012345678901234'));
+    assertThrowsApiError(static fn () => Domain::validateNik('123456789012345'), 400);
+    assertThrowsApiError(static fn () => Domain::validateNik('123456789012345a'), 400);
+});
+
+runTest('UUID v4 generates valid identifiers', static function (): void {
+    $id = Uuid::v4();
+    assertSameValue(true, Uuid::isValid($id));
+    assertSameValue(false, Uuid::isValid('not-a-uuid'));
+});
+
+runTest('QrCode generates valid SVG for NIS', static function (): void {
+    $svg = QrCode::toSvg('14460001');
+    assertSameValue(true, str_starts_with($svg, '<svg '));
+    assertSameValue(true, str_contains($svg, '</svg>'));
+});
+
+if (class_exists(ZipArchive::class)) {
+    runTest('XlsxHelper writes and reads back workbook rows', static function (): void {
+        $bytes = XlsxHelper::writeWorkbook('Template', [
+            ['No. Induk', 'Nama *'],
+            ['14460001', 'Ahmad Fauzi'],
+        ]);
+        $tmp = tempnam(sys_get_temp_dir(), 'test_xlsx_');
+        file_put_contents($tmp, $bytes);
+        try {
+            $parsed = XlsxHelper::readFirstSheetRows($tmp, 'test.xlsx');
+            assertSameValue(1, count($parsed['rows']));
+            assertSameValue('14460001', $parsed['rows'][0]['No. Induk']);
+            assertSameValue('Ahmad Fauzi', $parsed['rows'][0]['Nama *']);
+        } finally {
+            @unlink($tmp);
+        }
+    });
+}
+
+echo "\nTotal: {$passed} passed, {$failed} failed.\n";
+exit($failed > 0 ? 1 : 0);
