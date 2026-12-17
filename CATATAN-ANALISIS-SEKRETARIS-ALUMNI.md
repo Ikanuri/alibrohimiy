@@ -32,13 +32,16 @@ Untuk pendataan alumni, ini kemungkinan celah terbesar.
 Sudah diuji di aplikasi yang dijalankan: saat status diubah menjadi alumni,
 kamar dan kelas **otomatis dikosongkan** (sudah benar), dan alasan perubahan
 dicatat. Namun santri bisa menjadi alumni **tanpa tanggal boyong**, sehingga
-data alumni bisa tidak punya tanggal keluar.
+data alumni bisa tidak punya tanggal keluar. Hal yang sama terjadi di tampilan
+(form Ubah data santri): status diganti ke Alumni, alasan diisi, lalu disimpan
+tanpa tanggal boyong, dan tidak ada peringatan.
 
 ### 3. Tidak ada pengecekan data ganda
 Sudah diuji: mendaftarkan dua kali data yang persis sama (nama, tanggal lahir,
 orang tua) **diterima**, dan menghasilkan dua NIS berbeda (14420000 dan
 14420001). NIK opsional dan NIS dibuat otomatis, sehingga risikonya besar saat
-alumni lama dimasukkan manual atau lewat impor Excel.
+alumni lama dimasukkan manual atau lewat impor Excel. Hal yang sama terjadi
+lewat tampilan: dua "Aisyah Uji" dengan data sama tersimpan sebagai dua santri.
 
 ### 4. Belum ada keluaran berupa dokumen
 Tidak ditemukan fitur cetak/PDF. Kartu santri, surat keterangan, dan rekap
@@ -50,6 +53,10 @@ Yang ada: jumlah putra/putri per status dan sebaran wilayah. Belum ada:
 jumlah per angkatan, tren masuk/boyong per tahun, daftar alumni tanpa kontak.
 
 ### 6. Kualitas data
+- Form di tampilan mewajibkan provinsi, kabupaten, kecamatan, dan desa, tetapi
+  server (API) menerima data tanpa wilayah. Data dari impor Excel atau API bisa
+  masuk tanpa alamat; contohnya di daftar alumni kolom desa, kecamatan, dan
+  kabupaten tampil "—".
 - Format nomor kontak (orang tua dan alumni) tidak divalidasi.
 - Alamat disimpan sebagai teks per tingkat wilayah, dengan cache wilayah di
   browser, sehingga penulisannya bisa tidak seragam.
