@@ -166,7 +166,7 @@ h1 { margin-bottom: 5px; font-size: clamp(24px, 3vw, 29px); letter-spacing: -.04
 .panel-header h2 { margin: 0; font-size: 14px; }
 .panel-header p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
 .panel-body { padding: 19px; }
-.dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(240px, .8fr); gap: 16px; }
+.dashboard-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .dashboard-gender-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .dashboard-class-grid, .dashboard-geo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 16px 0; }
 .dashboard-class-panel, .dashboard-geo-panel { min-width: 0; overflow: hidden; }

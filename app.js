@@ -1095,15 +1095,6 @@ function renderDashboard() {
         </div>
         ${recent.length ? studentTable(recent, { compact: true }) : emptyState('Belum ada data santri', 'Tambahkan data contoh untuk mencoba alur sekretariat.', '▤')}
       </section>
-      <section class="panel">
-        <div class="panel-header"><div><h2>Rancangan sistem</h2><p>Fitur akan dibangun bertahap.</p></div></div>
-        <div class="panel-body info-list">
-          <div class="info-row"><span class="info-row-icon">01</span><div><strong>Data tersimpan terpusat</strong><p>Perubahan yang didukung formulir ini disimpan melalui API dan database pondok.</p></div></div>
-          <div class="info-row"><span class="info-row-icon">02</span><div><strong>Akses berbasis akun</strong><p>Menu dan kewenangan ditentukan dari peran admin yang masuk.</p></div></div>
-          <div class="info-row"><span class="info-row-icon">03</span><div><strong>Lingkungan lokal</strong><p>Server ini hanya berjalan di komputer ini; belum dipublikasikan untuk akses dari luar.</p></div></div>
-          <div class="info-callout"><strong>Catatan:</strong> uji dengan data contoh hingga seluruh alur dan backup produksi diverifikasi.</div>
-        </div>
-      </section>
     </div>`;
 }
 
