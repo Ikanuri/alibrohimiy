@@ -303,6 +303,11 @@ final class StudentRoutes
 
             $file = $_FILES['file'] ?? null;
             if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+                $contentLength = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+                $postMaxBytes = self::phpIniSizeToBytes((string) ini_get('post_max_size'));
+                if ($contentLength > 0 && $postMaxBytes > 0 && $contentLength > $postMaxBytes) {
+                    throw new ApiError(413, 'Ukuran unggahan melebihi batas PHP post_max_size (' . ini_get('post_max_size') . '). Naikkan post_max_size dan upload_max_filesize pada konfigurasi PHP, lalu mulai ulang server.');
+                }
                 throw new ApiError(400, 'File Excel tidak ditemukan dalam permintaan.');
             }
             if (($file['error'] ?? UPLOAD_ERR_OK) === UPLOAD_ERR_INI_SIZE || ($file['error'] ?? UPLOAD_ERR_OK) === UPLOAD_ERR_FORM_SIZE || ($file['size'] ?? 0) > 20 * 1024 * 1024) {
@@ -310,6 +315,12 @@ final class StudentRoutes
             }
             if (($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
                 throw new ApiError(400, 'File Excel tidak dapat diunggah. Periksa file lalu coba kembali.');
+            }
+
+            // Impor memvalidasi dan menyimpan setiap baris beserta riwayat/audit.
+            // Beri waktu cukup untuk file besar pada PHP-FPM/Apache.
+            if (function_exists('set_time_limit')) {
+                @set_time_limit(180);
             }
 
             $parsed = XlsxHelper::readFirstSheetRows($file['tmp_name'], (string) ($file['name'] ?? ''));
@@ -980,5 +991,21 @@ final class StudentRoutes
 
             return ['status' => 200, 'json' => ['room' => $room]];
         }];
+    }
+
+    private static function phpIniSizeToBytes(string $value): int
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return 0;
+        }
+        $unit = strtolower(substr($value, -1));
+        $number = (float) $value;
+        return (int) ($number * match ($unit) {
+            'g' => 1024 ** 3,
+            'm' => 1024 ** 2,
+            'k' => 1024,
+            default => 1,
+        });
     }
 }

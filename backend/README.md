@@ -5,6 +5,7 @@ Backend ini memakai PHP 8.1+ dan MySQL 8.0+ (atau MariaDB 10.4+), serta menyajik
 ## Persiapan lokal (Laragon)
 
 1. Pasang **Laragon** (PHP 8.1+ dan MySQL 8.0+ / MariaDB 10.4+), aktifkan ekstensi PHP `pdo_mysql`, `mbstring`, `zip`, `curl` (serta `intl` disarankan), lalu klik **Start All** di Laragon.
+   Untuk impor Excel hingga 20 MB, pastikan konfigurasi PHP memuat `upload_max_filesize=25M`, `post_max_size=26M`, `max_execution_time=180`, `max_input_time=180`, dan `memory_limit=256M`. Konfigurasi `backend/public/.user.ini` menerapkannya pada PHP-FPM/CGI; untuk server PHP bawaan Laragon (`php -S`), ubah `php.ini` yang ditunjukkan oleh `php --ini` lalu mulai ulang server.
 2. Buat database `alibrohimiy` (`utf8mb4_unicode_ci`), misalnya lewat Terminal Laragon:
 
    ```powershell
