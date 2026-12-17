@@ -4,9 +4,8 @@ Catatan ini untuk pemilik repo (source) sebagai tanggapan atas kesan bahwa
 "masih ada yang kurang di bagian sekretaris & alumni, tapi belum tahu apa".
 
 Dasar analisis: pembacaan kode (skema database, endpoint `/api/students*`,
-`renderStudents` dan `renderAlumni` di `app.js`). Aplikasi **belum dijalankan
-atau diuji**, jadi semua poin di bawah adalah dugaan dari kode, bukan hasil
-pemakaian nyata. Mohon dikoreksi kalau ada yang tidak sesuai kebutuhan pondok.
+`renderStudents` dan `renderAlumni` di `app.js`). Aplikasi sudah dijalankan di lingkungan uji (data kosong) dan poin 2 dan 3
+diuji lewat API; poin lain masih dugaan dari kode, bukan hasil pemakaian nyata. Mohon dikoreksi kalau ada yang tidak sesuai kebutuhan pondok.
 
 ## Yang sudah ada
 
@@ -29,18 +28,17 @@ tanggal boyong, kontak alumni, dan penanda wafat. Belum ada:
 
 Untuk pendataan alumni, ini kemungkinan celah terbesar.
 
-### 2. Perpindahan santri menjadi alumni belum dijaga
-Alasan perubahan status memang dicatat, tetapi saat status menjadi alumni:
-- kamar dan kelas tidak otomatis dikosongkan;
-- tanggal boyong tidak diwajibkan oleh server (UI belum diperiksa).
-
-Akibatnya bisa ada alumni yang masih tercatat punya kamar/kelas, atau tidak
-punya tanggal boyong.
+### 2. Tanggal boyong tidak diwajibkan saat santri menjadi alumni
+Sudah diuji di aplikasi yang dijalankan: saat status diubah menjadi alumni,
+kamar dan kelas **otomatis dikosongkan** (sudah benar), dan alasan perubahan
+dicatat. Namun santri bisa menjadi alumni **tanpa tanggal boyong**, sehingga
+data alumni bisa tidak punya tanggal keluar.
 
 ### 3. Tidak ada pengecekan data ganda
-NIK bersifat opsional dan NIS dibuat otomatis, sehingga orang yang sama
-(nama, tanggal lahir, dan orang tua sama) bisa terdaftar dua kali. Risiko ini
-besar saat alumni lama dimasukkan manual atau lewat impor Excel.
+Sudah diuji: mendaftarkan dua kali data yang persis sama (nama, tanggal lahir,
+orang tua) **diterima**, dan menghasilkan dua NIS berbeda (14420000 dan
+14420001). NIK opsional dan NIS dibuat otomatis, sehingga risikonya besar saat
+alumni lama dimasukkan manual atau lewat impor Excel.
 
 ### 4. Belum ada keluaran berupa dokumen
 Tidak ditemukan fitur cetak/PDF. Kartu santri, surat keterangan, dan rekap
@@ -73,7 +71,7 @@ jumlah per angkatan, tren masuk/boyong per tahun, daftar alumni tanpa kontak.
 ## Usulan langkah awal (kecil dan aman, bila disetujui)
 
 - Tambah kolom khusus alumni lewat migrasi baru (`010_*.sql`).
-- Tambah validasi saat status berubah menjadi alumni: tanggal boyong wajib,
-  kamar dan kelas dikosongkan.
+- Wajibkan tanggal boyong saat status berubah menjadi alumni.
+- Beri peringatan bila ada data yang tampak ganda saat mendaftar.
 
 Belum ada perubahan kode yang dikerjakan untuk usulan ini.
