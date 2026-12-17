@@ -7,6 +7,8 @@ Dasar analisis: pembacaan kode (skema database, endpoint `/api/students*`,
 `renderStudents` dan `renderAlumni` di `app.js`). Aplikasi sudah dijalankan di lingkungan uji (data kosong) dan poin 2 dan 3
 diuji lewat API; poin lain masih dugaan dari kode, bukan hasil pemakaian nyata. Mohon dikoreksi kalau ada yang tidak sesuai kebutuhan pondok.
 
+Semua gambar memakai data uji palsu pada database kosong, bukan data pondok.
+
 ## Yang sudah ada
 
 - **Sekretaris:** pendaftaran dengan nomor induk (NIS) otomatis, koreksi NIS
@@ -36,12 +38,21 @@ data alumni bisa tidak punya tanggal keluar. Hal yang sama terjadi di tampilan
 (form Ubah data santri): status diganti ke Alumni, alasan diisi, lalu disimpan
 tanpa tanggal boyong, dan tidak ada peringatan.
 
+![Form ubah santri menjadi alumni, tanggal boyong tidak diminta](catatan-gambar/ubah-alumni-tanpa-boyong.png)
+
+Hasilnya langsung masuk daftar alumni. Dua baris pertama dibuat lewat API tanpa
+wilayah, sehingga kolom desa, kecamatan, dan kabupaten kosong (lihat poin 6):
+
+![Daftar alumni setelah perubahan](catatan-gambar/hasil-daftar-alumni.png)
+
 ### 3. Tidak ada pengecekan data ganda
 Sudah diuji: mendaftarkan dua kali data yang persis sama (nama, tanggal lahir,
 orang tua) **diterima**, dan menghasilkan dua NIS berbeda (14420000 dan
 14420001). NIK opsional dan NIS dibuat otomatis, sehingga risikonya besar saat
 alumni lama dimasukkan manual atau lewat impor Excel. Hal yang sama terjadi
 lewat tampilan: dua "Aisyah Uji" dengan data sama tersimpan sebagai dua santri.
+
+![Dua santri bernama sama dengan NIS berbeda](catatan-gambar/data-ganda.png)
 
 ### 4. Belum ada keluaran berupa dokumen
 Tidak ditemukan fitur cetak/PDF. Kartu santri, surat keterangan, dan rekap
