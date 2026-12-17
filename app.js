@@ -2593,13 +2593,14 @@ function renderAlumni() {
   const districtOptions = `<option value="">Semua kecamatan</option>${districtsForRegency.map(d => `<option value="${escapeHtml(d)}" ${alumniFilterDistrict === d ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('')}`;
   const villageOptions = `<option value="">Semua desa</option>${villagesForDistrict.map(v => `<option value="${escapeHtml(v)}" ${alumniFilterVillage === v ? 'selected' : ''}>${escapeHtml(v)}</option>`).join('')}`;
 
-  const canImportExport = ['superadmin', 'secretary'].includes(activeRole);
+  const canImport = ['superadmin', 'secretary'].includes(activeRole);
+  const canExport = canImport || activeRole === 'alumni';
   const canAdd = canAddStudent() || activeRole === 'alumni';
   const addButton = canAdd ? '<button class="button button-primary" type="button" data-add-alumni>＋ Tambah data alumni</button>' : '';
-  const importTemplateButtons = canImportExport
+  const importTemplateButtons = canImport
     ? '<div class="table-actions-right"><label class="button button-quiet button-small" style="cursor:pointer">⬆ Import Excel<input type="file" accept=".xlsx,.xls" data-import-alumni style="display:none"></label><button class="button button-quiet button-small" type="button" data-download-alumni-template>⬇ Template</button></div>'
     : '';
-  const exportButton = canImportExport ? '<button class="button button-quiet button-small table-export-btn" type="button" data-export-alumni>⬇ Export Excel</button>' : '';
+  const exportButton = canExport ? '<button class="button button-quiet button-small table-export-btn" type="button" data-export-alumni>⬇ Export Excel</button>' : '';
   return `
     <div class="page-heading">
       <div>
