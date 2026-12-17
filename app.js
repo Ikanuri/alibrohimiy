@@ -120,8 +120,8 @@ const ALLOWED_PAGES = {
   superadmin: ['dashboard', 'students', 'education', 'finance', 'alumni', 'admin'],
   secretary: ['dashboard', 'students', 'alumni'],
   education: ['dashboard', 'education'],
-  finance: ['finance'],
-  alumni: ['alumni']
+  finance: ['dashboard', 'finance'],
+  alumni: ['dashboard', 'alumni']
 };
 
 const pageContent = document.getElementById('page-content');
@@ -413,7 +413,7 @@ async function loadAppData() {
     let loadedClassGroups = [];
     let loadedRooms = [];
     let loadedClassLevels = [];
-    if (['superadmin', 'secretary', 'education'].includes(financeUser.role)) {
+    if (financeUser.role) {
       const [classResult, roomResult, levelsResult] = await Promise.all([
         financeApi('/classes'),
         financeApi('/rooms'),
@@ -448,10 +448,14 @@ async function loadFinanceData() {
   financeChargeReportLoaded = false;
   financeChargeReportError = '';
   try {
-    const [feeResult, familyResult] = await Promise.all([
+    const [feeResult, familyResult, roomResult, levelsResult] = await Promise.all([
       financeApi('/finance/fees'),
-      financeApi('/finance/families')
+      financeApi('/finance/families'),
+      financeApi('/rooms'),
+      financeApi('/class-levels')
     ]);
+    knownRooms = roomResult.rooms || [];
+    knownClassLevels = levelsResult.classLevels || [];
     const loadedFinanceStudents = [];
     let offset = 0;
     while (true) {
@@ -855,7 +859,7 @@ function countByStatus(status) {
 }
 
 async function loadDashboardStats(force = false) {
-  if (!financeUser || !['superadmin', 'secretary', 'education'].includes(financeUser.role) || (dashboardStatsLoading && !force)) return;
+  if (!financeUser || !['superadmin', 'secretary', 'education', 'finance', 'alumni'].includes(financeUser.role) || (dashboardStatsLoading && !force)) return;
   const requestId = ++dashboardStatsRequestId;
   dashboardStatsLoading = true;
   dashboardStatsError = '';
@@ -1074,7 +1078,7 @@ function renderDashboard() {
     ${pageHeading('PONDOK PESANTREN AL-IBROHIMIY', 'Ringkasan', 'Gambaran data santri dari database pusat.')}
     ${dashboardStatsError ? `<div class="role-note address-warning">${escapeHtml(dashboardStatsError)} <button class="table-action" type="button" data-dashboard-retry>Coba lagi</button></div>` : ''}
     <div class="stat-grid dashboard-gender-stats">${statCards}</div>
-    ${renderPlacementCatalog()}
+    ${['superadmin', 'secretary'].includes(activeRole) ? renderPlacementCatalog() : ''}
     <div class="dashboard-class-grid">${classes}</div>
     <div class="dashboard-class-grid">${rooms}</div>
     <section class="dashboard-distribution-section">
@@ -1130,25 +1134,27 @@ function renderDashboardGeoPanel(gender, label) {
 
 function renderPlacementCatalog() {
   if (!['superadmin', 'secretary'].includes(activeRole)) return '';
+  const canEditCatalog = ['superadmin', 'secretary'].includes(activeRole);
   const genderTables = ['male', 'female'].map(gender => {
     const classRows = knownClassLevels.filter(item => item.gender === gender && item.is_active !== false)
       .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'id'))
-      .map(item => `<tr><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.sort_order)}</td><td><button class="table-action" type="button" data-edit-class-level="${escapeHtml(item.id)}">Ubah</button><button class="table-action" type="button" data-remove-class-level="${escapeHtml(item.id)}">Hapus</button></td></tr>`).join('');
+      .map(item => `<tr><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.sort_order)}</td>${canEditCatalog ? `<td><button class="table-action" type="button" data-edit-class-level="${escapeHtml(item.id)}">Ubah</button><button class="table-action" type="button" data-remove-class-level="${escapeHtml(item.id)}">Hapus</button></td>` : ''}</tr>`).join('');
     const roomRows = knownRooms.filter(item => item.gender === gender)
       .sort((a, b) => a.name.localeCompare(b.name, 'id'))
-      .map(item => `<tr><td>${escapeHtml(item.name)}</td><td><button class="table-action" type="button" data-edit-room="${escapeHtml(item.id)}">Ubah</button><button class="table-action" type="button" data-remove-room="${escapeHtml(item.id)}">Hapus</button></td></tr>`).join('');
+      .map(item => `<tr><td>${escapeHtml(item.name)}</td>${canEditCatalog ? `<td><button class="table-action" type="button" data-edit-room="${escapeHtml(item.id)}">Ubah</button><button class="table-action" type="button" data-remove-room="${escapeHtml(item.id)}">Hapus</button></td>` : ''}</tr>`).join('');
     const label = gender === 'male' ? 'Putra' : 'Putri';
     return `<section class="placement-catalog-group"><h3>Daftar kamar dan kelas ${label.toLowerCase()}</h3><h4>Kelas</h4>
-      ${classRows ? `<div class="table-wrap"><table class="placement-catalog-table"><thead><tr><th>Nama kelas</th><th>Urutan</th><th>Aksi</th></tr></thead><tbody>${classRows}</tbody></table></div>` : '<p class="secondary-text">Belum ada kelas.</p>'}
-      <h4>Kamar</h4>${roomRows ? `<div class="table-wrap"><table class="placement-catalog-table"><thead><tr><th>Nama kamar</th><th>Aksi</th></tr></thead><tbody>${roomRows}</tbody></table></div>` : '<p class="secondary-text">Belum ada kamar.</p>'}
+      ${classRows ? `<div class="table-wrap"><table class="placement-catalog-table"><thead><tr><th>Nama kelas</th><th>Urutan</th>${canEditCatalog ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${classRows}</tbody></table></div>` : '<p class="secondary-text">Belum ada kelas.</p>'}
+      <h4>Kamar</h4>${roomRows ? `<div class="table-wrap"><table class="placement-catalog-table"><thead><tr><th>Nama kamar</th>${canEditCatalog ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${roomRows}</tbody></table></div>` : '<p class="secondary-text">Belum ada kamar.</p>'}
     </section>`;
   }).join('');
-  return `<section class="panel placement-catalog-panel"><div class="panel-header"><div><h2>Daftar kamar dan kelas pondok</h2><p>Pengaturan tetap untuk semua tahun ajaran. Perubahan berlaku setelah disimpan dan digunakan saat mengisi data santri.</p></div></div>
-    <form id="placement-catalog-form" class="panel-body placement-catalog-form" autocomplete="off">
+  const editForm = canEditCatalog ? `<form id="placement-catalog-form" class="panel-body placement-catalog-form" autocomplete="off">
       <label class="field placement-gender-field"><span>Jenis kelamin</span><select name="gender"><option value="male" ${placementGender === 'male' ? 'selected' : ''}>Putra</option><option value="female" ${placementGender === 'female' ? 'selected' : ''}>Putri</option></select></label>
       <div class="placement-catalog-entry-row"><label class="field"><span>Nama kelas/tingkatan baru</span><input name="className" maxlength="80" placeholder="Contoh: Isti'dad"></label><label class="field placement-order-field"><span>Urutan</span><input name="sortOrder" type="number" value="${knownClassLevels.length + 1}" min="0"></label><button class="button button-primary button-small" type="submit">Tambah kelas</button></div>
       <div class="placement-catalog-entry-row"><label class="field"><span>Nama kamar baru</span><input name="roomName" maxlength="120" placeholder="Contoh: A1"></label><button class="button button-secondary button-small" type="button" data-add-room>Tambah kamar</button></div>
-    </form>
+    </form>` : '';
+  return `<section class="panel placement-catalog-panel"><div class="panel-header"><div><h2>Daftar kamar dan kelas pondok</h2><p>${canEditCatalog ? 'Pengaturan tetap untuk semua tahun ajaran. Perubahan berlaku setelah disimpan dan digunakan saat mengisi data santri.' : 'Ringkasan daftar kelas dan kamar (hanya dapat dilihat, tidak dapat diubah).'} </p></div></div>
+    ${editForm}
     <div class="panel-body placement-catalog-tables">${genderTables}</div>
   </section>`;
 }

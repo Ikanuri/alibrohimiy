@@ -97,7 +97,7 @@ final class StudentRoutes
         }];
 
         $routes[] = ['GET', '#^/api/dashboard/stats$#', static function (array $req) use ($pdo): array {
-            Auth::requireRoles($req['auth'], ['superadmin', 'secretary', 'education']);
+            Auth::requireRoles($req['auth'], ['superadmin', 'secretary', 'education', 'finance', 'alumni']);
             $query = $req['query'];
 
             $status = Helpers::assertEnum($query['status'] ?? 'alumni', ['alumni', 'santri'], 'Status persebaran');
