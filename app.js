@@ -1431,6 +1431,9 @@ async function importStudentsExcel(file) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || `Gagal import (${response.status}).`);
     const { successCount, errorCount, results } = payload;
+    if (!Array.isArray(results)) {
+      throw new Error(payload.error || payload.message || 'Respons server tidak berisi daftar hasil impor. Periksa apakah backend PHP yang terbaru sudah berjalan, lalu coba lagi.');
+    }
     const rows = results.map(r => {
       if (r.status === 'ok') {
         return `<tr><td>${r.row}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.nis)}</td><td><span class="status-pill status-active">Berhasil</span></td><td>—</td></tr>`;
@@ -1499,6 +1502,9 @@ async function importAlumniExcel(file) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || `Gagal import (${response.status}).`);
     const { successCount, errorCount, results } = payload;
+    if (!Array.isArray(results)) {
+      throw new Error(payload.error || payload.message || 'Respons server tidak berisi daftar hasil impor. Periksa apakah backend PHP yang terbaru sudah berjalan, lalu coba lagi.');
+    }
     const rows = results.map(r => {
       if (r.status === 'ok') {
         return `<tr><td>${r.row}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.nis)}</td><td><span class="status-pill status-active">Berhasil</span></td><td>—</td></tr>`;

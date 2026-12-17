@@ -12,6 +12,9 @@ use ZipArchive;
  */
 final class XlsxHelper
 {
+    private const IMPORT_MAX_COLUMNS = 23;
+    private const IMPORT_MAX_ROWS = 2001; // header + 2,000 data rows
+
     public static function writeWorkbook(string $sheetName, array $rows, int $colWidth = 22): string
     {
         if (!class_exists(ZipArchive::class)) {
@@ -156,6 +159,9 @@ final class XlsxHelper
             $rawRows = [];
             foreach ($ws->sheetData->row as $rowNode) {
                 $rowIndexAttr = (int) ($rowNode['r'] ?? 0);
+                if ($rowIndexAttr > self::IMPORT_MAX_ROWS) {
+                    continue;
+                }
                 $rowCells = [];
                 $fallbackCol = 0;
 
@@ -167,6 +173,13 @@ final class XlsxHelper
                         $colIdx = $fallbackCol;
                     }
                     $fallbackCol = $colIdx + 1;
+
+                    // Excel may mark a cell far to the right (e.g. XFD) even
+                    // though the import template only has 23 supported fields.
+                    // Never build a dense array up to that untrusted column.
+                    if ($colIdx >= self::IMPORT_MAX_COLUMNS) {
+                        continue;
+                    }
 
                     $type = (string) ($cell['t'] ?? '');
                     $val = '';
@@ -199,10 +212,9 @@ final class XlsxHelper
                 }
 
                 if ($rowCells !== []) {
-                    $maxCol = max(array_keys($rowCells));
-                    $dense = [];
-                    for ($c = 0; $c <= $maxCol; $c++) {
-                        $dense[] = $rowCells[$c] ?? '';
+                    $dense = array_fill(0, self::IMPORT_MAX_COLUMNS, '');
+                    foreach ($rowCells as $colIdx => $value) {
+                        $dense[$colIdx] = $value;
                     }
                     $targetIdx = $rowIndexAttr > 0 ? $rowIndexAttr - 1 : count($rawRows);
                     $rawRows[$targetIdx] = $dense;
