@@ -69,7 +69,7 @@ DB_USER=root
 DB_PASSWORD=
 ```
 
-Ganti `IP-KOMPUTER-PONDOK` dengan IPv4 komputer pondok di jaringan lokal (lihat bagian 6). Jangan membagikan file `.env` atau memasukkannya ke Git.
+Ganti `IP-KOMPUTER-PONDOK` dengan IPv4 komputer pondok di jaringan lokal (cek di cmd, jalankan ipconfig). Jangan membagikan file `.env` atau memasukkannya ke Git.
 
 ## 4. Buat tabel database (Migrasi)
 
@@ -123,7 +123,28 @@ Biarkan jendela terminal tersebut tetap terbuka selama aplikasi digunakan. Di ko
 
 > **Opsional (lewat Apache/Nginx Laragon):** Jika ingin memakai Virtual Host Apache bawaan Laragon (tanpa menjalankan `php -S`), arahkan `DocumentRoot` Virtual Host ke `D:\akode\alibrohimiy-php\backend\public` dan cantumkan domain/IP Virtual Host tersebut di `APP_ORIGIN` dalam `backend/.env`.
 
-## 7. Akses dari komputer atau HP lain
+## 7. Autorun PHP melalui Procfile Laragon
+
+Agar server PHP dijalankan oleh Laragon saat autorun, tambahkan konfigurasi berikut pada **Procfile** Laragon (melalui pengaturan Procfile di menu Laragon):
+
+```text
+Alibrohimiy PHP: autorun php -S 0.0.0.0:3000 router.php PWD=D:\akode\alibrohimiy-php\backend
+```
+
+Simpan perubahan, lalu aktifkan/refresh autorun Procfile di Laragon. Baris `PWD` mengarahkan proses ke folder `backend`, sehingga `router.php` ditemukan. Server dapat diakses di <http://localhost:3000>; endpoint pemeriksaan tersedia di <http://localhost:3000/health>.
+
+### Jalankan Laragon otomatis saat masuk Windows
+
+Procfile menjalankan PHP setelah Laragon dibuka. Untuk membuka Laragon otomatis:
+
+1. Periksa **Task Manager > Startup apps**. Jika Laragon ada, aktifkan statusnya.
+2. Jika Laragon tidak ada di daftar, tekan `Win+R`, ketik `shell:startup`, lalu Enter.
+3. Buat shortcut baru di folder Startup tersebut yang menunjuk ke `laragon.exe` (biasanya berada di `C:\laragon\laragon.exe`; sesuaikan dengan lokasi instalasi). Jangan masukkan perintah PHP ke shortcut ini.
+4. Pastikan Laragon menjalankan layanan yang diperlukan saat mulai (MySQL, melalui opsi **Start All automatically** bila tersedia). Setelah Laragon terbuka, autorun Procfile akan menjalankan **Alibrohimiy PHP**.
+
+
+Jika port `3000` sudah dipakai, hentikan proses server yang lama sebelum autorun. Untuk menghentikan server, gunakan kontrol proses Laragon atau hentikan proses `Alibrohimiy PHP` dari Laragon. Komputer harus tetap menyala dan tidak tidur agar aplikasi dapat diakses perangkat lain.
+## 8. Akses dari komputer atau HP lain
 
 1. Hubungkan perangkat ke Wi-Fi/LAN yang sama dengan komputer pondok.
 2. Di komputer pondok, jalankan `ipconfig` di Terminal Laragon / PowerShell.
