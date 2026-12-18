@@ -2,10 +2,10 @@
 untuk aplikasi manajemen pondok pesantren al-ibrohimiy, mulai dari sekretariat, pendidikan, keuangan, alumni, dan lain-lain
 
 setup
-1. download LARAGON
+1. download LARAGON, start all
 2. buat Database di MySQL Laragon
 3. salin .env.example , kemudian ubah nama menjadi .env
-4. atur alamat ip komputer di file .env (cek alamat ip komputer menggunaka ipconfig di cmd)
+4. atur alamat ip komputer di file .env (cek alamat ip komputer menggunakan ipconfig di cmd)
 5. migrasi database. caranya, buka terminal laragon yang sudah ada di folder backend, jalankan perintah php bin/migrate.php
 6. buat akun super admin pertama
 
