@@ -10,7 +10,7 @@ setup
 6. buat akun super admin pertama
 
 jalankan aplikasi
-1. jalankan php dulu. caranya, buka terminal yang sudah ada di folder backend, jalankan perintah php -S 0.0.0.0:3000 router.php
+1. jalankan php dulu. caranya, buka terminal laragon yang sudah ada di folder backend, jalankan perintah php -S 0.0.0.0:3000 router.php
 2. buka localhost:3000 di browser
 
 autostart Laragon & PHP
