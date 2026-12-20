@@ -179,6 +179,10 @@ final class App
             '/style.css' => [$frontendRoot . '/style.css', 'text/css; charset=utf-8'],
             '/pondok-logo.jpg' => [$publicRoot . '/pondok-logo.jpg', 'image/jpeg'],
             '/js/xlsx.full.min.js' => [$publicRoot . '/js/xlsx.full.min.js', 'application/javascript; charset=utf-8'],
+            '/fonts/nunito-v9-latin-regular.woff2' => [$publicRoot . '/fonts/nunito-v9-latin-regular.woff2', 'font/woff2'],
+            '/fonts/nunito-v9-latin-600.woff2' => [$publicRoot . '/fonts/nunito-v9-latin-600.woff2', 'font/woff2'],
+            '/fonts/nunito-v9-latin-700.woff2' => [$publicRoot . '/fonts/nunito-v9-latin-700.woff2', 'font/woff2'],
+            '/fonts/nunito-v9-latin-800.woff2' => [$publicRoot . '/fonts/nunito-v9-latin-800.woff2', 'font/woff2'],
         ];
 
         if (!isset($map[$uriPath])) {

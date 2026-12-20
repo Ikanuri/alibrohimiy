@@ -3,42 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#123b32">
+  <meta name="theme-color" content="#0E9467">
   <title>Data Santri | Pondok Pesantren Al-ibrohimiy</title>
+  <link rel="icon" href="/pondok-logo.jpg" type="image/jpeg">
   <link rel="stylesheet" href="style.css">
   <script src="/js/xlsx.full.min.js"></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
-    <aside class="sidebar">
+    <div class="navbar-bg" aria-hidden="true"></div>
+    <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
+    <aside class="sidebar" id="app-sidebar">
       <a class="brand" href="#" aria-label="Pondok Pesantren Al-ibrohimiy">
         <img class="brand-logo" src="/pondok-logo.jpg" alt="Logo Pondok Pesantren Al-ibrohimiy">
         <span class="brand-copy">
           <strong>AL-IBROHIMIY</strong>
-          <small>Sistem Data Santri</small>
         </span>
       </a>
+      <a class="brand-sm" href="#" aria-label="Al-Ibrohimiy">
+        <img class="brand-logo small" src="/pondok-logo.jpg" alt="Logo">
+      </a>
 
-      <div class="nav-caption">MENU UTAMA</div>
       <nav class="primary-nav" aria-label="Navigasi utama">
-        <button class="nav-item active" type="button" data-page="dashboard">
-          <span class="nav-icon">⌂</span><span>Ringkasan</span>
+        <button class="nav-item active" type="button" data-page="dashboard" title="Ringkasan">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9.5Z"/></svg>
+          </span>
+          <span>Ringkasan</span>
         </button>
-        <button class="nav-item" type="button" data-page="students">
-          <span class="nav-icon">▤</span><span>Data santri</span>
+        <button class="nav-item" type="button" data-page="students" title="Data santri">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </span>
+          <span>Data santri</span>
         </button>
-        <button class="nav-item" type="button" data-page="education">
-          <span class="nav-icon nav-icon-education" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m2 9.5 10-5.5 10 5.5-10 5.5-10-5.5ZM6 11.8v4.4c3.7 2.2 8.3 2.2 12 0v-4.4M22 9.5v5"/></svg></span><span>Pendidikan</span>
+        <button class="nav-item" type="button" data-page="education" title="Pendidikan">
+          <span class="nav-icon nav-icon-education" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="m2 9.5 10-5.5 10 5.5-10 5.5-10-5.5ZM6 11.8v4.4c3.7 2.2 8.3 2.2 12 0v-4.4M22 9.5v5"/></svg>
+          </span>
+          <span>Pendidikan</span>
         </button>
-        <button class="nav-item" type="button" data-page="finance">
-          <span class="nav-icon nav-icon-finance" aria-hidden="true">Rp</span><span>Keuangan</span>
+        <button class="nav-item" type="button" data-page="finance" title="Keuangan">
+          <span class="nav-icon nav-icon-finance" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+          </span>
+          <span>Keuangan</span>
         </button>
-        <button class="nav-item" type="button" data-page="alumni">
-          <span class="nav-icon">◎</span><span>Alumni</span>
+        <button class="nav-item" type="button" data-page="alumni" title="Alumni">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          </span>
+          <span>Alumni</span>
         </button>
-        <button class="nav-item" type="button" data-page="admin">
-          <span class="nav-icon">⚙</span><span>Akun &amp; audit</span>
+        <button class="nav-item" type="button" data-page="admin" title="Akun &amp; audit">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </span>
+          <span>Akun &amp; audit</span>
         </button>
       </nav>
 
@@ -52,15 +75,21 @@
 
     <main class="main-area">
       <header class="topbar">
+        <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Buka atau tutup menu samping" title="Toggle Sidebar">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
         <div class="mobile-brand">
           <img class="brand-logo small" src="/pondok-logo.jpg" alt="">
           <strong>AL-IBROHIMIY</strong>
         </div>
         <div class="topbar-spacer"></div>
         <div id="session-user" class="session-user" hidden>
-          <div><strong id="session-display-name"></strong><small id="session-role"></small></div>
-          <button id="session-change-password" class="button button-quiet button-small" type="button">Ganti sandi</button>
-          <button id="session-logout" class="button button-quiet button-small" type="button">Keluar</button>
+          <span class="session-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </span>
+          <div class="session-user-meta"><strong id="session-display-name"></strong><small id="session-role"></small></div>
+          <button id="session-change-password" class="button button-navbar button-small" type="button">Ganti sandi</button>
+          <button id="session-logout" class="button button-navbar-danger button-small" type="button">Keluar</button>
         </div>
       </header>
 
@@ -74,16 +103,37 @@
         </div>
         <div id="page-content"></div>
       </section>
+
+      <footer class="main-footer">
+        <div class="footer-left">
+          Pondok Pesantren Al-Ibrohimiy <span class="bullet"></span> Sistem Informasi Manajemen Terpusat
+        </div>
+        <div class="footer-right">
+          Masaran, Sentol Daya, Pragaan, Sumenep
+        </div>
+      </footer>
     </main>
   </div>
 
   <nav class="mobile-nav" aria-label="Navigasi seluler">
-    <button class="mobile-nav-item" type="button" data-page="dashboard"><span>⌂</span>Ringkasan</button>
-    <button class="mobile-nav-item" type="button" data-page="students"><span>▤</span>Santri</button>
-    <button class="mobile-nav-item" type="button" data-page="education"><span class="nav-icon-education" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m2 9.5 10-5.5 10 5.5-10 5.5-10-5.5ZM6 11.8v4.4c3.7 2.2 8.3 2.2 12 0v-4.4M22 9.5v5"/></svg></span>Pendidikan</button>
-    <button class="mobile-nav-item" type="button" data-page="finance"><span class="nav-icon-finance" aria-hidden="true">Rp</span>Keuangan</button>
-    <button class="mobile-nav-item" type="button" data-page="alumni"><span>◎</span>Alumni</button>
-    <button class="mobile-nav-item" type="button" data-page="admin"><span>⚙</span>Akun</button>
+    <button class="mobile-nav-item" type="button" data-page="dashboard">
+      <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9.5Z"/></svg></span>Ringkasan
+    </button>
+    <button class="mobile-nav-item" type="button" data-page="students">
+      <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>Santri
+    </button>
+    <button class="mobile-nav-item" type="button" data-page="education">
+      <span class="nav-icon-education" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m2 9.5 10-5.5 10 5.5-10 5.5-10-5.5ZM6 11.8v4.4c3.7 2.2 8.3 2.2 12 0v-4.4M22 9.5v5"/></svg></span>Pendidikan
+    </button>
+    <button class="mobile-nav-item" type="button" data-page="finance">
+      <span class="nav-icon-finance" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg></span>Keuangan
+    </button>
+    <button class="mobile-nav-item" type="button" data-page="alumni">
+      <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>Alumni
+    </button>
+    <button class="mobile-nav-item" type="button" data-page="admin">
+      <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>Akun
+    </button>
   </nav>
 
   <dialog class="modal" id="student-modal" aria-labelledby="student-modal-title">
@@ -93,7 +143,7 @@
           <p class="eyebrow">DATA SEKRETARIAT</p>
           <h2 id="student-modal-title">Tambah santri</h2>
         </div>
-        <button class="icon-button" type="button" data-close-modal aria-label="Tutup">×</button>
+        <button class="icon-button" type="button" data-close-modal aria-label="Tutup">&times;</button>
       </div>
       <div class="modal-body">
         <div class="form-section-title">Identitas santri</div>
@@ -124,7 +174,7 @@
             <span>Tanggal masuk Masehi <b>*</b></span>
             <div class="date-picker-control">
               <input id="entry-gregorian" class="date-picker-display" name="entryGregorian" type="text" inputmode="none" placeholder="DD/MM/YYYY" pattern="[0-3][0-9]/[0-1][0-9]/[0-9]{4}" data-date-display readonly required>
-              <button class="date-picker-trigger" type="button" data-open-date-picker="entry-gregorian" aria-label="Pilih tanggal masuk Masehi" title="Pilih tanggal">▦</button>
+              <button class="date-picker-trigger" type="button" data-open-date-picker="entry-gregorian" aria-label="Pilih tanggal masuk Masehi" title="Pilih tanggal">&#128197;</button>
               <input id="entry-gregorian-picker" class="date-picker-native" type="date" data-native-date-picker="entry-gregorian" tabindex="-1" aria-hidden="true">
             </div>
           </label>
@@ -145,8 +195,8 @@
             <span>Tanggal lahir</span>
             <div class="date-picker-control has-clear">
               <input id="birth-date" class="date-picker-display" name="birthDate" type="text" inputmode="none" placeholder="DD/MM/YYYY" pattern="[0-3][0-9]/[0-1][0-9]/[0-9]{4}" data-date-display readonly>
-              <button class="date-picker-trigger" type="button" data-open-date-picker="birth-date" aria-label="Pilih tanggal lahir" title="Pilih tanggal">▦</button>
-              <button class="date-picker-clear" type="button" data-clear-date-picker="birth-date" aria-label="Hapus tanggal lahir" title="Hapus tanggal">×</button>
+              <button class="date-picker-trigger" type="button" data-open-date-picker="birth-date" aria-label="Pilih tanggal lahir" title="Pilih tanggal">&#128197;</button>
+              <button class="date-picker-clear" type="button" data-clear-date-picker="birth-date" aria-label="Hapus tanggal lahir" title="Hapus tanggal">&times;</button>
               <input id="birth-date-picker" class="date-picker-native" type="date" data-native-date-picker="birth-date" tabindex="-1" aria-hidden="true">
             </div>
           </label>
@@ -240,8 +290,8 @@
               <span>Tanggal boyong</span>
               <div class="date-picker-control has-clear">
                 <input id="departure-date" class="date-picker-display" name="departureDate" type="text" inputmode="none" placeholder="DD/MM/YYYY" pattern="[0-3][0-9]/[0-1][0-9]/[0-9]{4}" data-date-display readonly>
-                <button class="date-picker-trigger" type="button" data-open-date-picker="departure-date" aria-label="Pilih tanggal boyong" title="Pilih tanggal">▦</button>
-                <button class="date-picker-clear" type="button" data-clear-date-picker="departure-date" aria-label="Hapus tanggal boyong" title="Hapus tanggal">×</button>
+                <button class="date-picker-trigger" type="button" data-open-date-picker="departure-date" aria-label="Pilih tanggal boyong" title="Pilih tanggal">&#128197;</button>
+                <button class="date-picker-clear" type="button" data-clear-date-picker="departure-date" aria-label="Hapus tanggal boyong" title="Hapus tanggal">&times;</button>
                 <input id="departure-date-picker" class="date-picker-native" type="date" data-native-date-picker="departure-date" tabindex="-1" aria-hidden="true">
               </div>
             </label>
@@ -289,6 +339,7 @@
       </div>
     </form>
   </dialog>
+
   <dialog class="modal modal-compact" id="password-modal" aria-labelledby="password-modal-title">
     <form id="password-form" method="dialog" autocomplete="off">
       <div class="modal-header">
@@ -296,7 +347,7 @@
           <p class="eyebrow">KEAMANAN AKUN</p>
           <h2 id="password-modal-title">Ganti kata sandi</h2>
         </div>
-        <button class="icon-button" type="button" data-close-password-modal aria-label="Tutup">×</button>
+        <button class="icon-button" type="button" data-close-password-modal aria-label="Tutup">&times;</button>
       </div>
       <div class="modal-body">
         <div class="form-grid">
@@ -330,7 +381,7 @@
           <p class="eyebrow">SUPER ADMIN</p>
           <h2 id="reset-password-modal-title">Reset kata sandi admin</h2>
         </div>
-        <button class="icon-button" type="button" data-close-reset-modal aria-label="Tutup">×</button>
+        <button class="icon-button" type="button" data-close-reset-modal aria-label="Tutup">&times;</button>
       </div>
       <div class="modal-body">
         <p id="reset-password-target" class="page-subtitle"></p>
@@ -355,7 +406,7 @@
         <p class="eyebrow">IMPORT EXCEL</p>
         <h2 id="import-result-title">Hasil import data santri</h2>
       </div>
-      <button class="icon-button" type="button" data-close-import-modal aria-label="Tutup">×</button>
+      <button class="icon-button" type="button" data-close-import-modal aria-label="Tutup">&times;</button>
     </div>
     <div class="modal-body" id="import-result-body">
     </div>
