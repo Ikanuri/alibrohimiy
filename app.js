@@ -1078,7 +1078,6 @@ function renderDashboard() {
     ${pageHeading('PONDOK PESANTREN AL-IBROHIMIY', 'Ringkasan', 'Gambaran data santri dari database pusat.')}
     ${dashboardStatsError ? `<div class="role-note address-warning">${escapeHtml(dashboardStatsError)} <button class="table-action" type="button" data-dashboard-retry>Coba lagi</button></div>` : ''}
     <div class="stat-grid dashboard-gender-stats">${statCards}</div>
-    ${['superadmin', 'secretary'].includes(activeRole) ? renderPlacementCatalog() : ''}
     <div class="dashboard-class-grid">${classes}</div>
     <div class="dashboard-class-grid">${rooms}</div>
     <section class="dashboard-distribution-section">
@@ -1087,6 +1086,7 @@ function renderDashboard() {
       </div>
       <div class="dashboard-geo-grid">${renderDashboardGeoPanel('male', 'Putra')}${renderDashboardGeoPanel('female', 'Putri')}</div>
     </section>
+    ${['superadmin', 'secretary'].includes(activeRole) ? renderPlacementCatalog() : ''}
     <div class="dashboard-grid">
       <section class="panel">
         <div class="panel-header">
@@ -4337,7 +4337,51 @@ function setDatePair(source) {
   }
 }
 
-document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => navigate(button.dataset.page)));
+const sidebarToggle = document.getElementById('sidebar-toggle');
+const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+
+function isMobileSidebarLayout() {
+  return window.matchMedia('(max-width: 760px)').matches;
+}
+
+function syncSidebarToggleState() {
+  if (!sidebarToggle) return;
+  const expanded = isMobileSidebarLayout()
+    ? document.body.classList.contains('sidebar-open')
+    : !document.body.classList.contains('sidebar-mini');
+  sidebarToggle.setAttribute('aria-expanded', String(expanded));
+}
+
+function closeMobileSidebar() {
+  document.body.classList.remove('sidebar-open');
+  syncSidebarToggleState();
+}
+
+syncSidebarToggleState();
+window.addEventListener('resize', () => {
+  if (isMobileSidebarLayout()) {
+    document.body.classList.remove('sidebar-mini');
+    closeMobileSidebar();
+  } else {
+    document.body.classList.remove('sidebar-open');
+    syncSidebarToggleState();
+  }
+});
+
+sidebarToggle?.addEventListener('click', () => {
+  if (isMobileSidebarLayout()) {
+    const isOpen = document.body.classList.toggle('sidebar-open');
+    sidebarToggle.setAttribute('aria-expanded', String(isOpen));
+    return;
+  }
+  document.body.classList.toggle('sidebar-mini');
+  sidebarToggle.setAttribute('aria-expanded', String(!document.body.classList.contains('sidebar-mini')));
+});
+sidebarBackdrop?.addEventListener('click', closeMobileSidebar);
+document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => {
+  navigate(button.dataset.page);
+  if (isMobileSidebarLayout()) closeMobileSidebar();
+}));
 document.querySelectorAll('.mobile-nav-item').forEach(button => button.addEventListener('click', () => navigate(button.dataset.page)));
 document.getElementById('session-change-password').addEventListener('click', openPasswordModal);
 document.getElementById('session-logout').addEventListener('click', logoutFinance);

@@ -448,6 +448,27 @@ body.sidebar-mini .nav-item.active::before {
   display: none;
 }
 
+body.sidebar-mini .nav-item {
+  position: relative;
+}
+
+body.sidebar-mini .nav-item:hover::after,
+body.sidebar-mini .nav-item:focus-visible::after {
+  content: attr(title);
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  z-index: 950;
+  transform: translateY(-50%);
+  padding: 6px 10px;
+  border-radius: 4px;
+  color: #ffffff;
+  background: #34395e;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 body.sidebar-mini .main-area {
   margin-left: 65px;
 }
@@ -1493,6 +1514,11 @@ body.auth-view .page-wrap {
   .topbar { padding-right: 22px; padding-left: 22px; }
   .dashboard-gender-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .placement-catalog-tables { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 1050px) and (min-width: 761px) {
+  body.sidebar-mini .sidebar { width: 65px; }
+  body.sidebar-mini .main-area { margin-left: 65px; }
 }
 
 @media (max-width: 900px) and (min-width: 761px) {
