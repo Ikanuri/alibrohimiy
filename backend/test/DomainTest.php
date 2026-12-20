@@ -54,6 +54,30 @@ runTest('NIS uses gender-coded blocks and rolls over after 999', static function
     assertSameValue('14443000', Domain::formatNis('1444', 'female', 1000));
 });
 
+runTest('NIS allocation reuses the first missing number without renumbering others', static function (): void {
+    $records = [
+        ['nis' => '14410000', 'gender' => 'male'],
+        ['nis' => '14410002', 'gender' => 'male'],
+        ['nis' => '14410003', 'gender' => 'male'],
+        ['nis' => '14411000', 'gender' => 'female'],
+    ];
+    $ordinal = Domain::lowestAvailableNisOrdinal($records, '1441', 'male');
+    assertSameValue(1, $ordinal);
+    assertSameValue('14410001', Domain::formatNis('1441', 'male', $ordinal));
+    assertSameValue('14410002', $records[1]['nis']);
+    assertSameValue('14410003', $records[2]['nis']);
+    assertSameValue(1, Domain::lowestAvailableNisOrdinal($records, '1441', 'female'));
+});
+
+runTest('NIS history reserves existing numbers while deleted records free theirs', static function (): void {
+    $records = [
+        ['nis' => '14420000', 'gender' => 'male'],
+        ['nis' => '14420001', 'gender' => 'male'],
+        ['nis' => '14420003', 'gender' => 'male'],
+    ];
+    assertSameValue(2, Domain::lowestAvailableNisOrdinal($records, '1442', 'male'));
+});
+
 runTest('NIS keeps a unique extended format after all one-digit blocks are used', static function (): void {
     $maleNis = Domain::formatNis('1445', 'male', 5000);
     $femaleNis = Domain::formatNis('1445', 'female', 5000);

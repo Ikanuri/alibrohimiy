@@ -87,6 +87,27 @@ final class Domain
         return -1;
     }
 
+    /** @param list<array{nis?: string|null, gender?: string}> $records */
+    public static function lowestAvailableNisOrdinal(array $records, string $year, string $gender): int
+    {
+        $usedOrdinals = [];
+        foreach ($records as $record) {
+            if (($record['gender'] ?? null) !== $gender) {
+                continue;
+            }
+            $ordinal = self::parseExistingOrdinal($record['nis'] ?? null, $year, $gender);
+            if ($ordinal >= 0) {
+                $usedOrdinals[$ordinal] = true;
+            }
+        }
+
+        $ordinal = 0;
+        while (isset($usedOrdinals[$ordinal])) {
+            $ordinal++;
+        }
+        return $ordinal;
+    }
+
     public static function formatNis(string $year, string $gender, int $ordinal): string
     {
         $base = $gender === 'male' ? 0 : 1;
@@ -120,14 +141,9 @@ final class Domain
                  SELECT nis, gender FROM nis_history WHERE LEFT(nis, 4) = ?',
                 [$year, $year]
             );
-            $highestExisting = -1;
-            foreach ($records as $record) {
-                if ($record['gender'] !== $gender) {
-                    continue;
-                }
-                $highestExisting = max($highestExisting, self::parseExistingOrdinal($record['nis'], $year, $gender));
-            }
-            $ordinal = max((int) $seq['next_ordinal'], $highestExisting + 1);
+            // Reuse only the first unused ordinal; existing NIS values never change.
+            // nis_history keeps numbers reserved for other, still-existing students.
+            $ordinal = self::lowestAvailableNisOrdinal($records, $year, $gender);
             Db::query(
                 $pdo,
                 'UPDATE nis_sequences SET next_ordinal = ? WHERE entry_hijri_year = ? AND gender = ?',

@@ -452,6 +452,70 @@ final class StudentRoutes
             ];
         }];
 
+        $routes[] = ['DELETE', '#^/api/students/([^/]+)$#', static function (array $req, array $params) use ($pdo): array {
+            $auth = Auth::requireCsrf($req['auth']);
+            Auth::requireRoles($auth, ['superadmin', 'secretary']);
+            $studentId = $params[0];
+
+            Db::transaction($pdo, static function (PDO $db) use ($auth, $studentId): void {
+                $student = Db::fetchOne(
+                    $db,
+                    'SELECT id, nis, name, status, gender, entry_hijri FROM students WHERE id = ? FOR UPDATE',
+                    [$studentId]
+                );
+                if ($student === null) {
+                    throw new ApiError(404, 'Data santri tidak ditemukan.');
+                }
+
+                $familyRows = Db::fetchAll(
+                    $db,
+                    'SELECT family_id FROM student_family_members WHERE student_id = ? FOR UPDATE',
+                    [$studentId]
+                );
+                $deletedCounts = [];
+                $deleteRelated = static function (PDO $db, string $key, string $sql, array $values) use (&$deletedCounts): void {
+                    $deletedCounts[$key] = Db::query($db, $sql, $values)->rowCount();
+                };
+
+                $deleteRelated($db, 'payments',
+                    'DELETE p FROM payments p JOIN student_charges c ON c.id = p.charge_id WHERE c.student_id = ?',
+                    [$studentId]
+                );
+                $deleteRelated($db, 'charges', 'DELETE FROM student_charges WHERE student_id = ?', [$studentId]);
+                $deleteRelated($db, 'savingsTransactions', 'DELETE FROM savings_transactions WHERE student_id = ?', [$studentId]);
+                $deleteRelated($db, 'examScores', 'DELETE FROM exam_scores WHERE student_id = ?', [$studentId]);
+                $deleteRelated($db, 'examParticipants', 'DELETE FROM exam_participants WHERE student_id = ?', [$studentId]);
+                $deleteRelated($db, 'promotions', 'DELETE FROM student_promotions WHERE student_id = ?', [$studentId]);
+                $deleteRelated($db, 'comments', 'DELETE FROM teacher_comments WHERE student_id = ?', [$studentId]);
+                $deleteRelated($db, 'residences', 'DELETE FROM student_residences WHERE student_id = ?', [$studentId]);
+                $deleteRelated($db, 'placementHistory', 'DELETE FROM student_placement_history WHERE student_id = ?', [$studentId]);
+                $deleteRelated($db, 'statusHistory', 'DELETE FROM student_status_history WHERE student_id = ?', [$studentId]);
+                $deleteRelated($db, 'nisHistory', 'DELETE FROM nis_history WHERE student_id = ?', [$studentId]);
+                $deleteRelated($db, 'familyMemberships', 'DELETE FROM student_family_members WHERE student_id = ?', [$studentId]);
+                $deleteRelated($db, 'studentSecurity', 'DELETE FROM student_security WHERE student_id = ?', [$studentId]);
+
+                Db::query($db, 'DELETE FROM students WHERE id = ?', [$studentId]);
+                foreach ($familyRows as $familyRow) {
+                    Db::query(
+                        $db,
+                        'DELETE FROM student_families WHERE id = ? AND NOT EXISTS (
+                           SELECT 1 FROM student_family_members WHERE family_id = ?
+                         )',
+                        [$familyRow['family_id'], $familyRow['family_id']]
+                    );
+                }
+
+                Helpers::audit($db, $auth, 'delete', 'student', $studentId, [
+                    'nis' => $student['nis'],
+                    'name' => $student['name'],
+                    'status' => $student['status'],
+                    'relatedRecordsDeleted' => $deletedCounts,
+                ]);
+            });
+
+            return ['status' => 204];
+        }];
+
         $routes[] = ['GET', '#^/api/students/([^/]+)$#', static function (array $req, array $params) use ($pdo): array {
             $auth = Auth::requireAuth($req['auth']);
             $id = $params[0];

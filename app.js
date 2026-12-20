@@ -1218,7 +1218,7 @@ function renderStudents() {
         <label class="sort-control" ${!studentFilterRegency ? 'hidden' : ''}><span>Kecamatan</span><select id="student-filter-district">${districtOptions}</select></label>
         <label class="sort-control" ${!studentFilterDistrict ? 'hidden' : ''}><span>Desa</span><select id="student-filter-village">${villageOptions}</select></label>
       </div>
-      <div id="student-table-region">${visible.length ? studentTable(visible) : emptyState('Data belum tersedia', canAdd ? 'Gunakan tombol “Tambah santri” untuk mendaftarkan data ke server.' : 'Belum ada data yang dapat ditampilkan.', '▤')}</div>
+      <div id="student-table-region">${visible.length ? studentTable(visible, { allowDelete: true }) : emptyState('Data belum tersedia', canAdd ? 'Gunakan tombol “Tambah santri” untuk mendaftarkan data ke server.' : 'Belum ada data yang dapat ditampilkan.', '▤')}</div>
       ${exportButton ? `<div class="table-footer-actions">${exportButton}</div>` : ''}
     </section>
     <p class="secondary-text page-footnote">Data santri pada halaman ini dimuat dan disimpan melalui database pusat.</p>`;
@@ -1525,8 +1525,9 @@ async function importAlumniExcel(file) {
 function studentTable(list, options = {}) {
   const rows = list.map(student => {
     const editable = studentCanEdit(student);
+    const canDelete = options.allowDelete === true && ['superadmin', 'secretary'].includes(activeRole);
     const action = editable
-      ? `<button class="table-action" type="button" data-edit-student="${escapeHtml(student.id)}">Buka</button>`
+      ? `<button class="table-action" type="button" data-edit-student="${escapeHtml(student.id)}">Buka</button>${canDelete ? ` <button class="table-action table-action-danger" type="button" data-delete-student="${escapeHtml(student.id)}">Hapus</button>` : ''}`
       : '<span class="secondary-text">Lihat saja</span>';
     const statusLabel = student.status === 'alumni'
       ? (student.isDeceased ? 'Alumni (Wafat)' : 'Alumni')
@@ -2724,7 +2725,8 @@ function bindPageActions() {
   const refreshStudentTable = query => {
     const filtered = visibleStudents(query);
     const region = document.getElementById('student-table-region');
-    region.innerHTML = filtered.length ? studentTable(filtered) : emptyState('Tidak ada hasil', 'Coba kata pencarian atau filter status lain.', '⌕');
+    if (!region) return;
+    region.innerHTML = filtered.length ? studentTable(filtered, { allowDelete: true }) : emptyState('Tidak ada hasil', 'Coba kata pencarian atau filter status lain.', '⌕');
     const countEl = document.querySelector('[data-student-count]');
     const total = studentFilter === 'all' ? students.length : students.filter(student => student.status === studentFilter).length;
     const label = studentFilter === 'alumni' ? 'alumni' : studentFilter === 'all' ? 'data' : 'santri';
@@ -3184,6 +3186,9 @@ function bindStudentActions(root) {
   root.querySelectorAll('[data-edit-student]').forEach(button => button.addEventListener('click', () => {
     const student = students.find(item => item.id === button.dataset.editStudent);
     if (student) openStudentModal(student);
+  }));
+  root.querySelectorAll('[data-delete-student]').forEach(button => button.addEventListener('click', () => {
+    deleteStudentRecord(button.dataset.deleteStudent);
   }));
 }
 
@@ -3785,6 +3790,23 @@ async function changeAdminUserRole(userId, role) {
   } catch (error) {
     adminError = error.message;
     render();
+  }
+}
+
+async function deleteStudentRecord(studentId) {
+  if (!['superadmin', 'secretary'].includes(activeRole)) return;
+  const student = students.find(item => item.id === studentId);
+  if (!student) return;
+  const confirmed = window.confirm(
+    `Hapus data ${student.name} (NIS ${student.nis}) secara permanen? Data pendidikan (nilai, ujian, komentar, riwayat) dan keuangan (tagihan, pembayaran, tabungan) terkait juga akan dihapus. NIS ini dapat dipakai kembali untuk pendaftaran berikutnya. Tekan OK untuk Ya atau Batal untuk Tidak.`
+  );
+  if (!confirmed) return;
+  try {
+    await financeApi(`/students/${encodeURIComponent(studentId)}`, { method: 'DELETE' });
+    financeDataLoaded = false;
+    await loadAppData();
+  } catch (error) {
+    window.alert(`Data santri tidak dapat dihapus: ${error.message}`);
   }
 }
 
