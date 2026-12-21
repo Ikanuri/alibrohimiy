@@ -913,6 +913,33 @@ select.sort-control {
   background: #fdfdff;
   font-size: 13px;
 }
+.sort-control-row {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+}
+.sort-control-row select { flex: 1; }
+.sort-direction-toggle {
+  display: inline-flex;
+  width: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e4e6fc;
+  border-radius: 4px;
+  color: var(--ink);
+  background: #fdfdff;
+  font-size: 21px;
+  line-height: 1;
+  cursor: pointer;
+}
+.sort-direction-toggle:hover,
+.sort-direction-toggle:focus-visible {
+  border-color: var(--primary-hover);
+  color: var(--primary-hover);
+  outline: none;
+}
 
 .table-wrap {
   max-width: 100%;

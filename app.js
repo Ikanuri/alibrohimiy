@@ -60,12 +60,14 @@ let financeLedgerType = '';
 let studentFilter = 'santri';
 let studentGenderFilter = 'all';
 let studentSort = 'name';
+let studentSortDirection = 'asc';
 let studentSearchQuery = '';
 let studentFilterRegency = '';
 let studentFilterDistrict = '';
 let studentFilterVillage = '';
 let alumniSearchQuery = '';
 let alumniSort = 'nis';
+let alumniSortDirection = 'asc';
 let alumniFilterDeceased = 'alive';
 let alumniFilterGender = 'all';
 let alumniFilterRegency = '';
@@ -226,9 +228,11 @@ function clearAppSession() {
   studentFilter = 'santri';
   studentGenderFilter = 'all';
   studentSort = 'name';
+  studentSortDirection = 'asc';
   studentSearchQuery = '';
   alumniSearchQuery = '';
   alumniSort = 'nis';
+  alumniSortDirection = 'asc';
   alumniFilterDeceased = 'alive';
   alumniFilterGender = 'all';
   alumniFilterRegency = '';
@@ -1206,12 +1210,12 @@ function renderStudents() {
             <option value="male" ${studentGenderFilter === 'male' ? 'selected' : ''}>Putra</option>
             <option value="female" ${studentGenderFilter === 'female' ? 'selected' : ''}>Putri</option>
           </select></label>
-          <label class="sort-control"><span>Urutkan</span><select id="student-sort" aria-label="Urutkan daftar santri">
+          <label class="sort-control"><span>Urutkan</span><div class="sort-control-row"><select id="student-sort" aria-label="Pilih kolom untuk mengurutkan daftar santri">
             <option value="name" ${studentSort === 'name' ? 'selected' : ''}>Nama</option>
-            <option value="nis" ${studentSort === 'nis' ? 'selected' : ''}>No. induk</option>
+            <option value="nis" ${studentSort === 'nis' ? 'selected' : ''}>NIS / nomor induk</option>
             <option value="room" ${studentSort === 'room' ? 'selected' : ''}>Kamar</option>
             <option value="class" ${studentSort === 'class' ? 'selected' : ''}>Kelas</option>
-          </select></label>
+          </select><button class="sort-direction-toggle" type="button" data-student-sort-direction aria-label="${studentSortDirection === 'desc' ? 'Urutan menurun; ubah ke menaik' : 'Urutan menaik; ubah ke menurun'}" title="Ubah arah urutan">${studentSortDirection === 'desc' ? '↑' : '↓'}</button></div></label>
       </div>
       <div class="alumni-filter-bar alumni-filter-bar-location">
         <label class="sort-control"><span>Kabupaten</span><select id="student-filter-regency">${regencyOptions}</select></label>
@@ -1238,23 +1242,25 @@ function classLevelOrder(gender, name) {
 }
 
 function sortStudents(list) {
+  const direction = studentSortDirection === 'desc' ? -1 : 1;
   return [...list].sort((a, b) => {
+    let comparison = 0;
     if (studentSort === 'nis') {
-      return (a.nis || '').localeCompare(b.nis || '', 'id', { numeric: true });
-    }
-    if (studentSort === 'room') {
-      return compareStudentText(a.room, b.room) ||
+      comparison = (a.nis || '').localeCompare(b.nis || '', 'id', { numeric: true });
+    } else if (studentSort === 'room') {
+      comparison = compareStudentText(a.room, b.room) ||
         (classLevelOrder(a.gender, a.classLevel) - classLevelOrder(b.gender, b.classLevel)) ||
         compareStudentText(a.classSection, b.classSection) ||
         compareStudentText(a.name, b.name);
-    }
-    if (studentSort === 'class') {
-      return (classLevelOrder(a.gender, a.classLevel) - classLevelOrder(b.gender, b.classLevel)) ||
+    } else if (studentSort === 'class') {
+      comparison = (classLevelOrder(a.gender, a.classLevel) - classLevelOrder(b.gender, b.classLevel)) ||
         compareStudentText(a.classSection, b.classSection) ||
         compareStudentText(a.room, b.room) ||
         compareStudentText(a.name, b.name);
+    } else {
+      comparison = compareStudentText(a.name, b.name);
     }
-    return compareStudentText(a.name, b.name);
+    return direction * comparison;
   });
 }
 
@@ -1352,7 +1358,7 @@ function exportStudentsExcel() {
     if (studentFilterDistrict) parts.push(excelFilenamePart(studentFilterDistrict));
     if (studentFilterVillage) parts.push(excelFilenamePart(studentFilterVillage));
     if (studentSearchQuery.trim()) parts.push(`cari-${excelFilenamePart(studentSearchQuery)}`);
-    parts.push(`urut-${excelFilenamePart({ name: 'nama', nis: 'nomor-induk', room: 'kamar', class: 'kelas' }[studentSort] || studentSort)}`);
+    parts.push(`urut-${excelFilenamePart({ name: 'nama', nis: 'nomor-induk', room: 'kamar', class: 'kelas' }[studentSort] || studentSort)}-${studentSortDirection === 'desc' ? 'atas-ke-bawah' : 'bawah-ke-atas'}`);
     parts.push(today);
     downloadBlob(buildExcelBlob(list), `${parts.join('-')}.xlsx`);
   } catch (err) {
@@ -1372,7 +1378,7 @@ function exportAlumniExcel() {
     if (alumniFilterDistrict) parts.push(excelFilenamePart(alumniFilterDistrict));
     if (alumniFilterVillage) parts.push(excelFilenamePart(alumniFilterVillage));
     if (alumniSearchQuery.trim()) parts.push(`cari-${excelFilenamePart(alumniSearchQuery)}`);
-    parts.push(`urut-${excelFilenamePart(alumniSort === 'nis' ? 'nomor-induk' : alumniSort === 'name' ? 'nama' : alumniSort)}`);
+    parts.push(`urut-${excelFilenamePart(alumniSort === 'nis' ? 'nomor-induk' : alumniSort === 'name' ? 'nama' : alumniSort)}-${alumniSortDirection === 'desc' ? 'atas-ke-bawah' : 'bawah-ke-atas'}`);
     parts.push(today);
     downloadBlob(buildExcelBlob(list), `${parts.join('-')}.xlsx`);
   } catch (err) {
@@ -2533,9 +2539,12 @@ function visibleAlumni(query = '') {
     return [student.name, student.nis, student.alumniContact, student.hamlet, student.village, student.district, student.regency]
       .some(value => String(value || '').toLocaleLowerCase('id').includes(normalizedQuery));
   });
+  const direction = alumniSortDirection === 'desc' ? -1 : 1;
   return [...base].sort((a, b) => {
-    if (alumniSort === 'nis') return (a.nis || '').localeCompare(b.nis || '', 'id', { numeric: true });
-    return (a.name || '').localeCompare(b.name || '', 'id');
+    const comparison = alumniSort === 'nis'
+      ? (a.nis || '').localeCompare(b.nis || '', 'id', { numeric: true })
+      : compareStudentText(a.name, b.name);
+    return direction * comparison;
   });
 }
 
@@ -2622,10 +2631,10 @@ function renderAlumni() {
           <option value="male" ${alumniFilterGender === 'male' ? 'selected' : ''}>Putra</option>
           <option value="female" ${alumniFilterGender === 'female' ? 'selected' : ''}>Putri</option>
         </select></label>
-        <label class="sort-control"><span>Urutan</span><select id="alumni-sort">
-          <option value="nis" ${alumniSort === 'nis' ? 'selected' : ''}>No. induk</option>
+        <label class="sort-control"><span>Urutkan</span><div class="sort-control-row"><select id="alumni-sort" aria-label="Pilih kolom untuk mengurutkan daftar alumni">
+          <option value="nis" ${alumniSort === 'nis' ? 'selected' : ''}>NIS / nomor induk</option>
           <option value="name" ${alumniSort === 'name' ? 'selected' : ''}>Nama</option>
-        </select></label>
+        </select><button class="sort-direction-toggle" type="button" data-alumni-sort-direction aria-label="${alumniSortDirection === 'desc' ? 'Urutan menurun; ubah ke menaik' : 'Urutan menaik; ubah ke menurun'}" title="Ubah arah urutan">${alumniSortDirection === 'desc' ? '↑' : '↓'}</button></div></label>
       </div>
       <div class="alumni-filter-bar alumni-filter-bar-location">
         <label class="sort-control"><span>Kabupaten</span><select id="alumni-filter-regency">${regencyOptions}</select></label>
@@ -2741,6 +2750,13 @@ function bindPageActions() {
     studentSort = sortSelect.value;
     refreshStudentTable(search ? search.value : '');
   });
+  const studentSortDirectionButton = document.querySelector('[data-student-sort-direction]');
+  if (studentSortDirectionButton) studentSortDirectionButton.addEventListener('click', () => {
+    studentSortDirection = studentSortDirection === 'asc' ? 'desc' : 'asc';
+    studentSortDirectionButton.textContent = studentSortDirection === 'desc' ? '↑' : '↓';
+    studentSortDirectionButton.setAttribute('aria-label', studentSortDirection === 'desc' ? 'Urutan menurun; ubah ke menaik' : 'Urutan menaik; ubah ke menurun');
+    refreshStudentTable(search ? search.value : '');
+  });
   const refreshAlumniTable = () => {
     const filtered = visibleAlumni(alumniSearchQuery);
     const region = document.getElementById('alumni-table-region');
@@ -2764,6 +2780,13 @@ function bindPageActions() {
   const alumniSortEl = document.getElementById('alumni-sort');
   if (alumniSortEl) alumniSortEl.addEventListener('change', () => {
     alumniSort = alumniSortEl.value;
+    refreshAlumniTable();
+  });
+  const alumniSortDirectionButton = document.querySelector('[data-alumni-sort-direction]');
+  if (alumniSortDirectionButton) alumniSortDirectionButton.addEventListener('click', () => {
+    alumniSortDirection = alumniSortDirection === 'asc' ? 'desc' : 'asc';
+    alumniSortDirectionButton.textContent = alumniSortDirection === 'desc' ? '↑' : '↓';
+    alumniSortDirectionButton.setAttribute('aria-label', alumniSortDirection === 'desc' ? 'Urutan menurun; ubah ke menaik' : 'Urutan menaik; ubah ke menurun');
     refreshAlumniTable();
   });
   const alumniFilterDeceasedEl = document.getElementById('alumni-filter-deceased');
