@@ -12,6 +12,7 @@ setup
 jalankan aplikasi
 1. jalankan php dulu. caranya, buka terminal laragon yang sudah ada di folder backend, jalankan perintah php -S 0.0.0.0:3000 router.php
 2. buka localhost:3000 di browser
+3. jika menggunakan beberapa komputer, buka alamat ip_computer_server:3000 menggunakan browser di komputer lain , contoh 192.168.1.1:3000 . Jika alamat ip_computer_server berubah, harap untuk mengubahnya juga di file .env
 
 autostart Laragon & PHP
 1. autorun PHP. caranya, buka Laragon > Menu > Laragon > Procfile > Procfile. Tambahkan Alibrohimiy PHP: autorun php -S 0.0.0.0:3000 router.php PWD=D:\alibrohimiy-php\backend di baris paling bawah (jika aplikasi tersimpan di D:\) sesuaikan dengan direktori aplikasi
