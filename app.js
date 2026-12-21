@@ -1091,7 +1091,7 @@ function renderDashboard() {
       <div class="dashboard-geo-grid">${renderDashboardGeoPanel('male', 'Putra')}${renderDashboardGeoPanel('female', 'Putri')}</div>
     </section>
     ${['superadmin', 'secretary'].includes(activeRole) ? renderPlacementCatalog() : ''}
-    <div class="dashboard-grid">
+    ${['education', 'finance'].includes(activeRole) ? '' : `<div class="dashboard-grid">
       <section class="panel">
         <div class="panel-header">
           <div><h2>Data terakhir diperbarui</h2><p>Profil santri terbaru dari database pusat.</p></div>
@@ -1099,7 +1099,8 @@ function renderDashboard() {
         </div>
         ${recent.length ? studentTable(recent, { compact: true }) : emptyState('Belum ada data santri', 'Tambahkan data contoh untuk mencoba alur sekretariat.', '▤')}
       </section>
-    </div>`;
+    </div>`}
+  `;
 }
 
 function renderDashboardGeoPanel(gender, label) {
