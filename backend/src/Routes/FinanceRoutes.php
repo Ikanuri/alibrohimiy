@@ -576,6 +576,8 @@ final class FinanceRoutes
                 if ($existing === null) {
                     throw new ApiError(404, 'Jenis biaya tidak ditemukan.');
                 }
+                $revertColumns = ['name', 'amount', 'due_date', 'note', 'sibling_discount_percent', 'sibling_discount_eligible', 'is_active'];
+                $before = array_intersect_key($existing, array_flip($revertColumns));
                 $name = array_key_exists('name', $body)
                     ? (string) Domain::cleanText($body['name'], 120, 'Nama biaya', false)
                     : $existing['name'];
@@ -615,8 +617,12 @@ final class FinanceRoutes
                         $isActive ? 1 : 0, $existing['id'],
                     ]
                 );
-                Helpers::audit($db, $auth, 'update', 'fee_type', $existing['id']);
                 $updated = Db::fetchOne($db, 'SELECT * FROM fee_types WHERE id = ?', [$existing['id']]);
+                Helpers::audit($db, $auth, 'update', 'fee_type', $existing['id'], [
+                    'reversible' => true,
+                    'before' => $before,
+                    'after' => array_intersect_key($updated, array_flip($revertColumns)),
+                ]);
                 return Helpers::normalizeFee($updated);
             });
 

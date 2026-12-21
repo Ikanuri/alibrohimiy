@@ -2684,14 +2684,18 @@ function renderAdmin() {
       </td>
     </tr>`;
   }).join('');
-  const auditRows = adminAuditEvents.map(event => `<tr>
-    <td>${escapeHtml(new Date(event.created_at).toLocaleString('id-ID'))}</td>
-    <td><span class="student-name">${escapeHtml(event.actor_name || 'Sistem')}</span><span class="secondary-text">${escapeHtml(event.actor_email || '')}</span></td>
-    <td>${escapeHtml(event.action)}</td>
-    <td>${escapeHtml(event.entity_type)}${event.entity_id ? `<span class="secondary-text">${escapeHtml(event.entity_id)}</span>` : ''}</td>
-    <td class="audit-meta">${escapeHtml(formatAuditMetadata(event.metadata))}</td>
-  </tr>`).join('');
-
+  const auditRows = adminAuditEvents.map(event => {
+    const canRevert = event.action === 'update' && event.metadata?.reversible === true;
+    return `<tr>
+      <td>${escapeHtml(new Date(event.created_at).toLocaleString('id-ID'))}</td>
+      <td><span class="student-name">${escapeHtml(event.actor_name || 'Sistem')}</span><span class="secondary-text">${escapeHtml(event.actor_email || '')}</span></td>
+      <td>${escapeHtml(event.action)}</td>
+      <td>${escapeHtml(event.entity_type)}${event.entity_id ? `<span class="secondary-text">${escapeHtml(event.entity_id)}</span>` : ''}</td>
+      <td class="audit-meta">${escapeHtml(formatAuditMetadata(event.metadata))}</td>
+      <td>${canRevert ? `<button class="table-action table-action-danger" type="button" data-audit-revert="${event.id}">Batalkan</button>` : '—'}</td>
+    </tr>`;
+  }).join('');
+  
   return `
     ${pageHeading('SUPER ADMIN', 'Akun admin & audit', 'Kelola akun petugas per peran dan pantau catatan aktivitas sistem.',
       '<button class="button button-quiet button-small" type="button" data-admin-refresh>Muat ulang</button>')}
@@ -2713,8 +2717,8 @@ function renderAdmin() {
       ${adminUsers.length ? `<div class="table-wrap"><table><thead><tr><th>Petugas</th><th>Peran</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${userRows}</tbody></table></div>` : emptyState('Belum ada akun admin', 'Muat ulang halaman atau tambahkan akun admin baru.', '⚙')}
     </section>
     <section class="panel admin-panel-gap">
-      <div class="panel-header"><div><h2>Log audit aktivitas</h2><p>Menampilkan ${adminAuditEvents.length} catatan terbaru dari server.</p></div></div>
-      ${adminAuditEvents.length ? `<div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Pelaku</th><th>Aksi</th><th>Entitas</th><th>Rincian</th></tr></thead><tbody>${auditRows}</tbody></table></div>` : emptyState('Belum ada log audit', 'Aktivitas login dan perubahan data akan tercatat di sini.', '▤')}
+      <div class="panel-header"><div><h2>Log audit aktivitas</h2><p>Menampilkan ${adminAuditEvents.length} catatan terbaru. Pembatalan tersedia untuk perubahan baru yang memiliki snapshot dan didukung sistem.</p></div></div>
+      ${adminAuditEvents.length ? `<div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Pelaku</th><th>Aksi</th><th>Entitas</th><th>Rincian</th><th>Pembatalan</th></tr></thead><tbody>${auditRows}</tbody></table></div>` : emptyState('Belum ada log audit', 'Aktivitas login dan perubahan data akan tercatat di sini.', '▤')}
       ${adminAuditHasMore ? '<div class="panel-body"><button class="button button-quiet" type="button" data-audit-more>Muat lebih banyak</button></div>' : ''}
     </section>`;
 }
@@ -3115,6 +3119,7 @@ function bindPageActions() {
     openResetPasswordModal(button.dataset.adminReset);
   }));
   document.querySelectorAll('[data-audit-more]').forEach(button => button.addEventListener('click', loadMoreAuditEvents));
+  document.querySelectorAll('[data-audit-revert]').forEach(button => button.addEventListener('click', () => revertAuditEvent(button.dataset.auditRevert)));
   const familyForm = document.getElementById('finance-family-form');
   if (familyForm) familyForm.addEventListener('submit', saveFinanceFamily);
   bindFamilyActions();
@@ -3766,6 +3771,23 @@ async function loadMoreAuditEvents() {
     adminAuditEvents = [...adminAuditEvents, ...nextEvents];
     adminAuditHasMore = nextEvents.length === 50;
     render();
+  } catch (error) {
+    adminError = error.message;
+    render();
+  }
+}
+
+async function revertAuditEvent(eventId) {
+  if (activeRole !== 'superadmin') return;
+  const event = adminAuditEvents.find(item => String(item.id) === String(eventId));
+  if (!event || event.metadata?.reversible !== true) return;
+  if (!window.confirm(`Batalkan perubahan ${event.action} pada ${event.entity_type}? Data hanya dibatalkan jika belum berubah lagi setelah catatan ini.`)) return;
+  try {
+    await financeApi(`/admin/audit/${encodeURIComponent(eventId)}/revert`, { method: 'POST', body: {} });
+    adminUsersLoaded = false;
+    await loadAdminData();
+    if (adminError) throw new Error(adminError);
+    window.alert('Perubahan berhasil dibatalkan.');
   } catch (error) {
     adminError = error.message;
     render();

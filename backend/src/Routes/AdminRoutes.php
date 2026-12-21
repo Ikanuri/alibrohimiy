@@ -215,5 +215,105 @@ final class AdminRoutes
                 'json' => ['events' => array_map([Helpers::class, 'normalizeAuditEvent'], $rows)],
             ];
         }];
+
+        $routes[] = ['POST', '#^/api/admin/audit/(\\d+)/revert$#', static function (array $req, array $params) use ($pdo): array {
+            $auth = Auth::requireCsrf($req['auth']);
+            Auth::requireRoles($auth, ['superadmin']);
+            $eventId = (int) $params[0];
+
+            Db::transaction($pdo, static function (PDO $db) use ($auth, $eventId): void {
+                $event = Db::fetchOne($db, 'SELECT * FROM audit_log WHERE id = ? FOR UPDATE', [$eventId]);
+                if ($event === null) {
+                    throw new ApiError(404, 'Catatan audit tidak ditemukan.');
+                }
+                $metadata = json_decode((string) $event['metadata'], true);
+                if ($event['action'] !== 'update' || !is_array($metadata) || ($metadata['reversible'] ?? false) !== true
+                    || !array_key_exists('before', $metadata) || !array_key_exists('after', $metadata)) {
+                    throw new ApiError(400, 'Perubahan ini tidak memiliki data yang cukup untuk dibatalkan.');
+                }
+                $alreadyReverted = Db::fetchOne(
+                    $db,
+                    "SELECT id FROM audit_log WHERE action = 'revert' AND JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.revertsEventId')) = ? LIMIT 1",
+                    [(string) $eventId]
+                );
+                if ($alreadyReverted !== null) {
+                    throw new ApiError(409, 'Perubahan audit ini sudah pernah dibatalkan.');
+                }
+                $laterChange = Db::fetchOne(
+                    $db,
+                    "SELECT id FROM audit_log
+                     WHERE id > ? AND entity_type = ? AND entity_id <=> ? AND action IN ('update', 'revert', 'delete')
+                     LIMIT 1",
+                    [$eventId, $event['entity_type'], $event['entity_id']]
+                );
+                if ($laterChange !== null) {
+                    throw new ApiError(409, 'Ada perubahan lebih baru pada data ini. Batalkan hanya perubahan terbaru secara berurutan.');
+                }
+
+                $entityConfig = [
+                    'exam' => ['table' => 'exams', 'columns' => ['name', 'exam_type', 'category', 'exam_date', 'subject_name']],
+                    'fee_type' => ['table' => 'fee_types', 'columns' => ['name', 'amount', 'due_date', 'note', 'sibling_discount_percent', 'sibling_discount_eligible', 'is_active']],
+                    'exam_score' => ['table' => 'exam_scores', 'columns' => ['score', 'updated_by', 'student_nis_snapshot', 'student_name_snapshot', 'class_level_snapshot', 'class_section_snapshot']],
+                    'fan_weights' => ['table' => 'fan_weights', 'columns' => ['academic_year', 'class_level', 'core_percent', 'non_core_percent', 'updated_by']],
+                ];
+                $entity = (string) $event['entity_type'];
+                if (!isset($entityConfig[$entity])) {
+                    throw new ApiError(400, 'Jenis perubahan ini belum didukung untuk pembatalan.');
+                }
+                $table = $entityConfig[$entity]['table'];
+                $columns = $entityConfig[$entity]['columns'];
+                $before = $metadata['before'];
+                $after = $metadata['after'];
+                if (($before !== null && !is_array($before)) || !is_array($after)
+                    || array_diff(array_keys($after), $columns) !== []
+                    || ($before !== null && array_diff(array_keys($before), $columns) !== [])) {
+                    throw new ApiError(400, 'Data pembatalan audit tidak valid.');
+                }
+
+                $current = Db::fetchOne($db, "SELECT * FROM {$table} WHERE id = ? FOR UPDATE", [$event['entity_id']]);
+                if ($current === null || count(array_intersect(array_keys($after), $columns)) !== count($columns)) {
+                    throw new ApiError(409, 'Data yang pernah diubah sudah tidak tersedia atau format audit tidak lengkap.');
+                }
+                foreach ($columns as $column) {
+                    if (!array_key_exists($column, $after) || $current[$column] !== $after[$column]) {
+                        throw new ApiError(409, 'Data sudah berubah setelah catatan ini dibuat. Muat ulang audit sebelum mencoba lagi.');
+                    }
+                }
+
+                if ($before === null) {
+                    Db::query($db, "DELETE FROM {$table} WHERE id = ?", [$event['entity_id']]);
+                } else {
+                    foreach ($columns as $column) {
+                        if (!array_key_exists($column, $before)) {
+                            throw new ApiError(400, 'Data awal pembatalan audit tidak lengkap.');
+                        }
+                    }
+                    $restoreColumns = match ($entity) {
+                        'exam_score' => ['score', 'updated_by', 'student_nis_snapshot', 'student_name_snapshot', 'class_level_snapshot', 'class_section_snapshot'],
+                        'exam' => ['exam_type', 'category', 'exam_date', 'subject_name'],
+                        default => $columns,
+                    };
+                    $assignments = implode(', ', array_map(static fn (string $column): string => "{$column} = ?", $restoreColumns));
+                    if ($entity === 'exam') {
+                        $assignments .= ', name = ?';
+                        $values = array_map(static fn (string $column): mixed => $before[$column], $restoreColumns);
+                        $values[] = $before['name'];
+                    } else {
+                        $values = array_map(static fn (string $column): mixed => $before[$column], $restoreColumns);
+                    }
+                    if (in_array('updated_at', $columns, true)) {
+                        $assignments .= ', updated_at = NOW(3)';
+                    }
+                    Db::query($db, "UPDATE {$table} SET {$assignments} WHERE id = ?", [...$values, $event['entity_id']]);
+                }
+
+                Helpers::audit($db, $auth, 'revert', $entity, $event['entity_id'], [
+                    'revertsEventId' => $eventId,
+                    'revertsAction' => $event['action'],
+                ]);
+            });
+
+            return ['status' => 200, 'json' => ['message' => 'Perubahan audit berhasil dibatalkan.']];
+        }];
     }
 }

@@ -382,6 +382,8 @@ final class EducationRoutes
                 if ($existing === null) {
                     throw new ApiError(404, 'Ujian tidak ditemukan.');
                 }
+                $revertColumns = ['name', 'exam_type', 'category', 'exam_date', 'subject_name'];
+                $before = array_intersect_key($existing, array_flip($revertColumns));
                 $examType = array_key_exists('examType', $body)
                     ? (string) Domain::cleanText($body['examType'], 80, 'Jenis ujian', false)
                     : $existing['exam_type'];
@@ -402,8 +404,12 @@ final class EducationRoutes
                      WHERE id = ?',
                     [$legacyName, $examType, $category, $examDate, $subjectName, $examId]
                 );
-                Helpers::audit($db, $auth, 'update', 'exam', $examId);
                 $updated = Db::fetchOne($db, 'SELECT * FROM exams WHERE id = ?', [$examId]);
+                Helpers::audit($db, $auth, 'update', 'exam', $examId, [
+                    'reversible' => true,
+                    'before' => $before,
+                    'after' => array_intersect_key($updated, array_flip($revertColumns)),
+                ]);
                 return Helpers::normalizeExam($updated);
             });
 
@@ -480,9 +486,11 @@ final class EducationRoutes
             $weights = Db::transaction($pdo, static function (PDO $db) use ($auth, $year, $level, $coreInt, $nonCoreInt): array {
                 $found = Db::fetchOne(
                     $db,
-                    'SELECT id FROM fan_weights WHERE academic_year = ? AND class_level <=> ? FOR UPDATE',
+                    'SELECT * FROM fan_weights WHERE academic_year = ? AND class_level <=> ? FOR UPDATE',
                     [$year, $level]
                 );
+                $revertColumns = ['academic_year', 'class_level', 'core_percent', 'non_core_percent', 'updated_by'];
+                $before = $found === null ? null : array_intersect_key($found, array_flip($revertColumns));
                 if ($found !== null) {
                     $id = $found['id'];
                     Db::query(
@@ -499,8 +507,12 @@ final class EducationRoutes
                         [$id, $year, $level, $coreInt, $nonCoreInt, $auth['user']['id']]
                     );
                 }
-                Helpers::audit($db, $auth, 'update', 'fan_weights', $id);
                 $row = Db::fetchOne($db, 'SELECT * FROM fan_weights WHERE id = ?', [$id]);
+                Helpers::audit($db, $auth, 'update', 'fan_weights', $id, [
+                    'reversible' => true,
+                    'before' => $before,
+                    'after' => array_intersect_key($row, array_flip($revertColumns)),
+                ]);
                 return Helpers::normalizeWeight($row);
             });
 
@@ -743,6 +755,11 @@ final class EducationRoutes
                 if (!$stillInExamClass && $existingParticipant === null) {
                     throw new ApiError(400, 'Santri tidak berada pada kelas ujian ini.');
                 }
+                $existing = Db::fetchOne(
+                    $db,
+                    'SELECT * FROM exam_scores WHERE exam_id = ? AND student_id = ? FOR UPDATE',
+                    [$examId, $studentId]
+                );
 
                 Db::query(
                     $db,
@@ -757,7 +774,9 @@ final class EducationRoutes
                     ]
                 );
 
-                $scoreId = Uuid::v4();
+                $scoreId = $existing['id'] ?? Uuid::v4();
+                $scoreRevertColumns = ['score', 'updated_by', 'student_nis_snapshot', 'student_name_snapshot', 'class_level_snapshot', 'class_section_snapshot'];
+                $before = $existing === null ? null : array_intersect_key($existing, array_flip($scoreRevertColumns));
                 Db::query(
                     $db,
                     'INSERT INTO exam_scores(
@@ -771,7 +790,11 @@ final class EducationRoutes
                     ]
                 );
                 $row = Db::fetchOne($db, 'SELECT * FROM exam_scores WHERE exam_id = ? AND student_id = ?', [$examId, $studentId]);
-                Helpers::audit($db, $auth, 'update', 'exam_score', $row['id']);
+                Helpers::audit($db, $auth, 'update', 'exam_score', $row['id'], [
+                    'reversible' => true,
+                    'before' => $before,
+                    'after' => array_intersect_key($row, array_flip($scoreRevertColumns)),
+                ]);
                 $row['score'] = (float) $row['score'];
                 return Helpers::normalizeTimestampFields($row, ['updated_at']);
             });
@@ -787,7 +810,7 @@ final class EducationRoutes
             Db::transaction($pdo, static function (PDO $db) use ($auth, $examId, $studentId): void {
                 $existing = Db::fetchOne(
                     $db,
-                    'SELECT id FROM exam_scores WHERE exam_id = ? AND student_id = ?',
+                    'SELECT * FROM exam_scores WHERE exam_id = ? AND student_id = ? FOR UPDATE',
                     [$examId, $studentId]
                 );
                 if ($existing !== null) {
