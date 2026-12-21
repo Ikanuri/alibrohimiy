@@ -4383,6 +4383,8 @@ function setDatePair(source) {
 }
 
 const sidebarToggle = document.getElementById('sidebar-toggle');
+const sidebarExpand = document.getElementById('sidebar-expand');
+const sidebarCollapse = document.getElementById('sidebar-collapse');
 const sidebarBackdrop = document.getElementById('sidebar-backdrop');
 
 function isMobileSidebarLayout() {
@@ -4414,14 +4416,18 @@ window.addEventListener('resize', () => {
 });
 
 sidebarToggle?.addEventListener('click', () => {
-  if (isMobileSidebarLayout()) {
-    const isOpen = document.body.classList.toggle('sidebar-open');
-    sidebarToggle.setAttribute('aria-expanded', String(isOpen));
-    return;
-  }
-  document.body.classList.toggle('sidebar-mini');
-  sidebarToggle.setAttribute('aria-expanded', String(!document.body.classList.contains('sidebar-mini')));
+  if (!isMobileSidebarLayout()) return;
+  const isOpen = document.body.classList.toggle('sidebar-open');
+  sidebarToggle.setAttribute('aria-expanded', String(isOpen));
 });
+
+function setDesktopSidebarMini(isMini) {
+  document.body.classList.toggle('sidebar-mini', isMini);
+  syncSidebarToggleState();
+}
+
+sidebarExpand?.addEventListener('click', () => setDesktopSidebarMini(false));
+sidebarCollapse?.addEventListener('click', () => setDesktopSidebarMini(true));
 sidebarBackdrop?.addEventListener('click', closeMobileSidebar);
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => {
   navigate(button.dataset.page);

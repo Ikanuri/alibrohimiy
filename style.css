@@ -136,9 +136,49 @@ button, a, summary, input, select, textarea { -webkit-tap-highlight-color: trans
   display: none;
   align-items: center;
   justify-content: center;
+  width: 100%;
   height: 68px;
-  text-decoration: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
   flex-shrink: 0;
+}
+
+.brand-sm:hover .brand-logo {
+  transform: scale(1.08);
+}
+
+.sidebar-collapse {
+  position: absolute;
+  top: 16px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: #78828a;
+  background: #f4f7f6;
+  cursor: pointer;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.sidebar-collapse:hover {
+  color: var(--primary);
+  background: #e9f6f1;
+}
+
+.sidebar-collapse svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .brand-logo {
@@ -298,7 +338,7 @@ button, a, summary, input, select, textarea { -webkit-tap-highlight-color: trans
 }
 
 .sidebar-toggle {
-  display: inline-flex;
+  display: none;
   align-items: center;
   justify-content: center;
   width: 38px;
@@ -424,6 +464,10 @@ body.sidebar-mini .nav-item > span:not(.nav-icon) {
 
 body.sidebar-mini .brand-sm {
   display: flex;
+}
+
+body.sidebar-mini .sidebar-collapse {
+  display: none;
 }
 
 body.sidebar-mini .primary-nav {
@@ -1554,6 +1598,8 @@ body.auth-view .page-wrap {
 }
 
 @media (max-width: 760px) {
+  .sidebar-toggle { display: inline-flex; }
+  .sidebar-collapse { display: none; }
   .sidebar {
     transform: translateX(-100%);
     width: 250px;
