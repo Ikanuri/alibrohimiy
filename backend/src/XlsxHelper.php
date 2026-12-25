@@ -12,7 +12,7 @@ use ZipArchive;
  */
 final class XlsxHelper
 {
-    private const IMPORT_MAX_COLUMNS = 23;
+    private const IMPORT_MAX_COLUMNS = 29;
     private const IMPORT_MAX_ROWS = 2001; // header + 2,000 data rows
 
     public static function writeWorkbook(string $sheetName, array $rows, int $colWidth = 22): string

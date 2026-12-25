@@ -5,8 +5,10 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/src/Autoload.php';
 
 use App\ApiError;
+use App\ChangeLog;
 use App\Domain;
 use App\QrCode;
+use App\Routes\KoordaRoutes;
 use App\Uuid;
 use App\XlsxHelper;
 
@@ -117,6 +119,37 @@ runTest('QrCode generates valid SVG for NIS', static function (): void {
     $svg = QrCode::toSvg('14460001');
     assertSameValue(true, str_starts_with($svg, '<svg '));
     assertSameValue(true, str_contains($svg, '</svg>'));
+});
+
+runTest('regionKey normalizes case, spaces, and the Kabupaten prefix', static function (): void {
+    assertSameValue('sumenep/pragaan/sentol daya', Domain::regionKey('Kabupaten  SUMENEP', 'Pragaan', ' Sentol Daya '));
+    assertSameValue('sumenep', Domain::regionKey('Sumenep', '', 'Sentol Daya'));
+    assertSameValue('', Domain::regionKey(null));
+});
+
+runTest('Koorda uses manual choice, then the most detailed region', static function (): void {
+    $student = [
+        'regency' => 'Sumenep', 'district' => 'Pragaan', 'village' => 'Jaddung',
+        'current_regency' => null, 'current_district' => null, 'current_village' => null,
+    ];
+    $map = ['sumenep' => 'kab', 'sumenep/pragaan/jaddung' => 'desa', 'pamekasan' => 'pmk'];
+    $result = KoordaRoutes::resolve($student, $map, null);
+    assertSameValue('desa', $result['koordaId']);
+    assertSameValue(true, $result['isEstimate']);
+    assertSameValue('manual', KoordaRoutes::resolve($student, $map, 'x')['source']);
+    $moved = KoordaRoutes::resolve(['current_regency' => 'Pamekasan'] + $student, $map, null);
+    assertSameValue('pmk', $moved['koordaId']);
+    assertSameValue(false, $moved['isEstimate']);
+    assertSameValue(null, KoordaRoutes::resolve($student, [], null)['koordaId']);
+});
+
+runTest('ChangeLog records only changed columns and keeps address columns together', static function (): void {
+    $before = ['name' => 'A', 'father_name' => 'B', 'village' => 'X', 'regency' => 'R', 'updated_at' => '1'];
+    assertSameValue(['name'], array_keys(ChangeLog::diff('students', $before, ['name' => 'C', 'updated_at' => '2'] + $before)));
+    $address = array_keys(ChangeLog::diff('students', $before, ['village' => 'Y'] + $before));
+    sort($address);
+    assertSameValue(['regency', 'village'], $address);
+    assertSameValue([], ChangeLog::diff('students', $before, $before));
 });
 
 if (class_exists(ZipArchive::class)) {

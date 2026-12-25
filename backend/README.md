@@ -50,7 +50,9 @@ Endpoint API memakai prefiks `/api`. Buka `http://localhost:3000/`, lalu masuk m
 | Pendidikan | `/api/education/exams` (termasuk pembuatan batch), `/api/education/gradebook`, `/api/education/exams/:examId/scores/:studentId`, `/api/education/fan-weights`, `/api/education/comments`, `/api/education/promote-class`, `/api/education/promote-selected` |
 | Keuangan | `/api/finance/policies/:academicYear`, `/api/finance/fees`, `/api/finance/fees/:feeId/charges`, `/api/finance/fees/:feeId/charges/all`, `/api/finance/families`, `/api/finance/charge-report`, `/api/finance/students/:studentId/charges`, `/api/finance/charges/:chargeId/payments`, `/api/finance/students/:studentId/savings`, `/api/finance/cooperative/purchases` |
 | PIN koperasi | `/api/finance/students/:studentId/qr`, `/api/finance/students/:studentId/pin-activation`, `/api/student/pin/setup` |
-| Operasional | `GET /health`, `GET /api/admin/audit` |
+| Koorda | `/api/koorda`, `/api/koorda/regions`, `/api/koorda/members`, `/api/koorda/export` |
+| Kartu dan surat | `/api/card-templates`, `/api/letter-templates` (masing-masing dengan `/:id/image`), `/api/students/:id/photo` |
+| Operasional | `GET /health`, `GET /api/admin/audit`, `POST /api/admin/audit/:id/revert`, `/api/admin/archived-students` |
 
 Endpoint perubahan yang dikelola admin memerlukan sesi aktif dan token CSRF. Pengecualian adalah pengaturan PIN santri: endpoint publik hanya menerima NIS, kode aktivasi sekali pakai, dan PIN enam angka, serta dibatasi percobaannya. API membatasi hak akses admin berdasarkan peran di server, bukan pilihan peran pada UI.
 
@@ -69,6 +71,7 @@ Endpoint perubahan yang dikelola admin memerlukan sesi aktif dan token CSRF. Pen
 - NIK berupa 16 digit dan opsional. Formulir menerima NIK kosong untuk santri/alumni lama; bila diisi, nilainya divalidasi dan dijaga unik.
 - Tanggal masuk Hijriah disimpan sebagai teks `YYYY-MM-DD`; backend tidak mengonversi tanggal Hijriah/Masehi secara permanen untuk input manual. Verifikasi tetap perlu mengikuti kalender resmi pondok.
 - Skema menyimpan riwayat status, penempatan, tempat tinggal, dan audit perubahan.
+- `DELETE /api/students/:id` mengarsipkan, bukan menghapus. Foto dan gambar template disimpan di `storage/uploads` dan perlu ikut dibackup.
 - Setiap perubahan status santri/alumni harus mencantumkan alasan.
 - Pemeriksaan kecocokan data dengan kartu keluarga dicatat sebagai status dan catatan sekretariat; foto/nomor kartu keluarga tidak disimpan oleh backend ini.
 - Perubahan template biaya tidak mengubah tagihan lama yang sudah dibuat; tagihan menyimpan nominal tersendiri agar riwayat pembayaran tetap konsisten.

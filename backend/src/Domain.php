@@ -141,7 +141,7 @@ final class Domain
                  SELECT nis, gender FROM nis_history WHERE LEFT(nis, 4) = ?',
                 [$year, $year]
             );
-            // Reuse only the first unused ordinal; existing NIS values never change.
+            // Santri yang diarsipkan ikut dihitung, sehingga NIS-nya tidak dipakai orang lain.
             // nis_history keeps numbers reserved for other, still-existing students.
             $ordinal = self::lowestAvailableNisOrdinal($records, $year, $gender);
             Db::query(
@@ -172,6 +172,35 @@ final class Domain
             throw new ApiError(400, "{$label} terlalu panjang.");
         }
         return $cleaned === '' ? null : $cleaned;
+    }
+
+    /**
+     * Kunci wilayah dari namanya, dari kabupaten ke desa. Dipakai karena data impor Excel tidak punya kode wilayah.
+     * "Kabupaten Sumenep" dan "Sumenep" dianggap sama; "Kota Malang" tetap berbeda dari "Malang".
+     */
+    public static function regionKey(?string $regency, ?string $district = null, ?string $village = null): string
+    {
+        $parts = [];
+        foreach ([$regency, $district, $village] as $level => $name) {
+            $clean = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', str_replace('/', ' ', (string) $name))), 'UTF-8');
+            if ($level === 0) {
+                $clean = (string) preg_replace('/^(kabupaten|kab\.?)\s+/u', '', $clean);
+            }
+            if ($clean === '') {
+                break;
+            }
+            $parts[] = $clean;
+        }
+        return implode('/', $parts);
+    }
+
+    private static function booleanField(array $body, string $field, string $label): bool
+    {
+        $value = $body[$field] ?? false;
+        if (!is_bool($value)) {
+            throw new ApiError(400, "{$label} harus berupa boolean.");
+        }
+        return $value;
     }
 
     public static function validateNik(mixed $value): ?string
@@ -223,9 +252,23 @@ final class Domain
             'room' => self::cleanText($body['room'] ?? null, 120, 'Kamar'),
             'departureDate' => self::validateIsoDate($body['departureDate'] ?? null, 'Tanggal boyong', true),
             'alumniContact' => self::cleanText($body['alumniContact'] ?? null, 40, 'Kontak alumni'),
+            'departureIsEstimate' => self::booleanField($body, 'departureIsEstimate', 'Penanda tanggal boyong perkiraan'),
             'isDeceased' => $isDeceased,
+            'currentProvinceCode' => self::cleanText($body['currentProvinceCode'] ?? null, 20, 'Kode provinsi sekarang'),
+            'currentProvince' => self::cleanText($body['currentProvince'] ?? null, 120, 'Provinsi sekarang'),
+            'currentRegencyCode' => self::cleanText($body['currentRegencyCode'] ?? null, 20, 'Kode kabupaten/kota sekarang'),
+            'currentRegency' => self::cleanText($body['currentRegency'] ?? null, 120, 'Kabupaten/kota sekarang'),
+            'currentDistrictCode' => self::cleanText($body['currentDistrictCode'] ?? null, 20, 'Kode kecamatan sekarang'),
+            'currentDistrict' => self::cleanText($body['currentDistrict'] ?? null, 120, 'Kecamatan sekarang'),
+            'currentVillageCode' => self::cleanText($body['currentVillageCode'] ?? null, 20, 'Kode desa/kelurahan sekarang'),
+            'currentVillage' => self::cleanText($body['currentVillage'] ?? null, 120, 'Desa/kelurahan sekarang'),
+            'currentAddress' => self::cleanText($body['currentAddress'] ?? null, 250, 'Rincian alamat sekarang'),
             'status' => $status,
         ];
+
+        if ($student['departureDate'] === null) {
+            $student['departureIsEstimate'] = false;
+        }
 
         if (!in_array($student['gender'], self::GENDERS, true)) {
             throw new ApiError(400, 'Jenis kelamin tidak valid.');

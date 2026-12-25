@@ -106,6 +106,7 @@ final class Db
      */
     public static function transaction(PDO $pdo, callable $work): mixed
     {
+        ChangeLog::reset();
         $pdo->beginTransaction();
         try {
             $result = $work($pdo);

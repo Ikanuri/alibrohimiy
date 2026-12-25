@@ -8,6 +8,7 @@
   <link rel="icon" href="/pondok-logo.jpg" type="image/jpeg">
   <link rel="stylesheet" href="style.css">
   <script src="/js/xlsx.full.min.js"></script>
+  <script src="/features.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -60,6 +61,12 @@
             <svg viewBox="0 0 24 24" fill="none"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           </span>
           <span>Alumni</span>
+        </button>
+        <button class="nav-item" type="button" data-page="documents" title="Kartu &amp; surat">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.6-1.6 1.7-2.2 3-2.2s2.4.6 3 2.2M14.5 10H18M14.5 14H18"/></svg>
+          </span>
+          <span>Kartu &amp; surat</span>
         </button>
         <button class="nav-item" type="button" data-page="admin" title="Akun &amp; audit">
           <span class="nav-icon" aria-hidden="true">
@@ -134,6 +141,9 @@
     </button>
     <button class="mobile-nav-item" type="button" data-page="alumni">
       <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>Alumni
+    </button>
+    <button class="mobile-nav-item" type="button" data-page="documents">
+      <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.6-1.6 1.7-2.2 3-2.2s2.4.6 3 2.2M14.5 10H18M14.5 14H18"/></svg></span>Kartu
     </button>
     <button class="mobile-nav-item" type="button" data-page="admin">
       <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>Akun
@@ -300,9 +310,33 @@
               </div>
             </label>
             <label class="date-manual-toggle full-width">
+              <input id="departure-is-estimate" type="checkbox">
+              <span>Tanggal boyong hanya perkiraan</span>
+            </label>
+            <label class="date-manual-toggle full-width">
               <input id="student-deceased" name="isDeceased" type="checkbox">
               <span>Sudah wafat / almarhum</span>
             </label>
+          </div>
+          <div class="form-section-title section-spaced">Alamat sekarang (opsional)</div>
+          <div class="form-grid">
+            <label class="field"><span>Provinsi</span><select id="current-province" data-current-level="province"></select></label>
+            <label class="field"><span>Kabupaten/kota</span><select id="current-regency" data-current-level="regency"></select></label>
+            <label class="field"><span>Kecamatan</span><select id="current-district" data-current-level="district"></select></label>
+            <label class="field"><span>Desa/kelurahan</span><select id="current-village" data-current-level="village"></select></label>
+            <label class="field full-width"><span>Rincian alamat</span><input id="current-address" maxlength="250" placeholder="Jalan, dusun, atau patokan"></label>
+            <p id="current-address-status" class="field-note full-width" role="status"></p>
+          </div>
+        </div>
+
+        <div id="student-photo-wrap" hidden>
+          <div class="form-section-title section-spaced">Foto untuk kartu (opsional)</div>
+          <div class="student-photo-row">
+            <div id="student-photo-preview" class="student-photo-preview"></div>
+            <div class="inline-actions">
+              <label class="button button-quiet button-small">Pilih foto<input id="student-photo-input" type="file" accept="image/jpeg,image/png" data-photo-input hidden></label>
+              <button id="student-photo-remove" class="button button-quiet button-small" type="button" data-photo-remove hidden>Hapus foto</button>
+            </div>
           </div>
         </div>
 
@@ -404,6 +438,26 @@
     </form>
   </dialog>
 
+  <dialog class="modal" id="feature-modal" aria-labelledby="feature-modal-title">
+    <form id="feature-modal-form" method="dialog" autocomplete="off">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow" id="feature-modal-eyebrow"></p>
+          <h2 id="feature-modal-title"></h2>
+        </div>
+        <button class="icon-button" type="button" data-close-feature-modal aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="feature-modal-body"></div>
+        <div id="feature-modal-error" class="form-error" role="alert" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button class="button button-quiet" type="button" data-close-feature-modal>Tutup</button>
+        <button class="button button-primary" type="submit" id="feature-modal-submit"></button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="modal" id="import-result-modal" aria-labelledby="import-result-title">
     <div class="modal-header">
       <div>
@@ -418,5 +472,6 @@
       <button class="button button-quiet" type="button" data-close-import-modal>Tutup</button>
     </div>
   </dialog>
+  <div id="print-area"></div>
 </body>
 </html>

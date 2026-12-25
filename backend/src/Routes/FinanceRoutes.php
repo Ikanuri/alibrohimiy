@@ -6,6 +6,7 @@ namespace App\Routes;
 
 use App\ApiError;
 use App\Auth;
+use App\ChangeLog;
 use App\Db;
 use App\Domain;
 use App\Helpers;
@@ -40,7 +41,7 @@ final class FinanceRoutes
             "SELECT s.id, s.class_level, s.entry_gregorian, s.created_at, fm.family_id
              FROM students s
              LEFT JOIN student_family_members fm ON fm.student_id = s.id
-             WHERE s.status = 'santri'
+             WHERE s.status = 'santri' AND s.archived_at IS NULL
              ORDER BY s.entry_gregorian, s.created_at, s.id"
         );
 
@@ -127,6 +128,7 @@ final class FinanceRoutes
             }
 
             $policy = Db::transaction($pdo, static function (PDO $db) use ($auth, $year, $academicStart, $academicEnd): array {
+                ChangeLog::track($db, 'finance_policies', ['academic_year' => $year]);
                 Db::query(
                     $db,
                     'INSERT INTO finance_policies(academic_year, academic_start, academic_end, updated_by)
@@ -160,6 +162,7 @@ final class FinanceRoutes
                 'SELECT fm.family_id, s.id AS student_id, s.nis, s.name, s.entry_gregorian
                  FROM student_family_members fm
                  JOIN students s ON s.id = fm.student_id
+                 WHERE s.archived_at IS NULL
                  ORDER BY s.entry_gregorian, s.created_at, s.id'
             );
 
@@ -193,6 +196,7 @@ final class FinanceRoutes
                 if ($found === null) {
                     throw new ApiError(404, 'Data keluarga tidak ditemukan.');
                 }
+                ChangeLog::track($db, 'student_families', ['id' => $familyId]);
                 Db::query($db, 'UPDATE student_families SET family_name = ? WHERE id = ?', [$familyName, $familyId]);
                 Helpers::audit($db, $auth, 'rename', 'student_family', $familyId, ['familyName' => $familyName]);
                 return ['id' => $familyId, 'family_name' => $familyName];
@@ -220,7 +224,7 @@ final class FinanceRoutes
                 $ph = Db::placeholders(count($studentIds));
                 $eligible = Db::fetchAll(
                     $db,
-                    "SELECT id FROM students WHERE id IN ({$ph}) AND status = 'santri' FOR UPDATE",
+                    "SELECT id FROM students WHERE id IN ({$ph}) AND status = 'santri' AND archived_at IS NULL FOR UPDATE",
                     $studentIds
                 );
                 if (count($eligible) !== count($studentIds)) {
@@ -236,6 +240,8 @@ final class FinanceRoutes
                 }
 
                 $familyId = Uuid::v4();
+                ChangeLog::track($db, 'student_families', ['id' => $familyId]);
+                ChangeLog::track($db, 'student_family_members', ['family_id' => $familyId]);
                 Db::query(
                     $db,
                     'INSERT INTO student_families(id, family_name, verified_by, created_by) VALUES (?,?,?,?)',
@@ -270,7 +276,7 @@ final class FinanceRoutes
                 if ($family === null) {
                     throw new ApiError(404, 'Data keluarga tidak ditemukan.');
                 }
-                $student = Db::fetchOne($db, "SELECT id FROM students WHERE id = ? AND status = 'santri' FOR UPDATE", [$studentId]);
+                $student = Db::fetchOne($db, "SELECT id FROM students WHERE id = ? AND status = 'santri' AND archived_at IS NULL FOR UPDATE", [$studentId]);
                 if ($student === null) {
                     throw new ApiError(400, 'Anggota harus merupakan santri aktif.');
                 }
@@ -278,6 +284,7 @@ final class FinanceRoutes
                 if ($existing !== null) {
                     throw new ApiError(409, 'Santri sudah terhubung ke keluarga lain.');
                 }
+                ChangeLog::track($db, 'student_family_members', ['family_id' => $familyId, 'student_id' => $studentId]);
                 Db::query(
                     $db,
                     'INSERT INTO student_family_members(family_id, student_id, linked_by) VALUES (?,?,?)',
@@ -314,7 +321,7 @@ final class FinanceRoutes
                 if ($current === null) {
                     throw new ApiError(404, 'Anggota keluarga tidak ditemukan.');
                 }
-                $student = Db::fetchOne($db, "SELECT id FROM students WHERE id = ? AND status = 'santri' FOR UPDATE", [$replacementStudentId]);
+                $student = Db::fetchOne($db, "SELECT id FROM students WHERE id = ? AND status = 'santri' AND archived_at IS NULL FOR UPDATE", [$replacementStudentId]);
                 if ($student === null) {
                     throw new ApiError(400, 'Anggota pengganti harus merupakan santri aktif.');
                 }
@@ -322,6 +329,7 @@ final class FinanceRoutes
                 if ($existingLink !== null) {
                     throw new ApiError(409, 'Santri pengganti sudah terhubung ke keluarga lain.');
                 }
+                ChangeLog::track($db, 'student_family_members', ['family_id' => $familyId, 'student_id' => [$studentId, $replacementStudentId]]);
                 Db::query(
                     $db,
                     'DELETE FROM student_family_members WHERE family_id = ? AND student_id = ?',
@@ -361,6 +369,7 @@ final class FinanceRoutes
                 if ($existing === null) {
                     throw new ApiError(404, 'Anggota keluarga tidak ditemukan.');
                 }
+                ChangeLog::track($db, 'student_family_members', ['family_id' => $familyId, 'student_id' => $studentId]);
                 Db::query(
                     $db,
                     'DELETE FROM student_family_members WHERE family_id = ? AND student_id = ?',
@@ -421,6 +430,8 @@ final class FinanceRoutes
                 $auth, $year, $classLevel, $name, $amount, $dueDate, $note, $siblingDiscountPercent, $applyToCurrent
             ): array {
                 $id = Uuid::v4();
+                ChangeLog::track($db, 'fee_types', ['id' => $id]);
+                ChangeLog::track($db, 'student_charges', ['fee_type_id' => $id]);
                 Db::query(
                     $db,
                     'INSERT INTO fee_types(
@@ -461,7 +472,7 @@ final class FinanceRoutes
                 }
                 $student = Db::fetchOne(
                     $db,
-                    "SELECT id, class_level, entry_gregorian, created_at FROM students WHERE id = ? AND status = 'santri' FOR UPDATE",
+                    "SELECT id, class_level, entry_gregorian, created_at FROM students WHERE id = ? AND status = 'santri' AND archived_at IS NULL FOR UPDATE",
                     [$studentId]
                 );
                 if ($student === null) {
@@ -480,7 +491,7 @@ final class FinanceRoutes
                             "SELECT COUNT(*) AS count
                              FROM student_family_members fm
                              JOIN students s ON s.id = fm.student_id
-                             WHERE fm.family_id = ? AND s.status = 'santri'
+                             WHERE fm.family_id = ? AND s.status = 'santri' AND s.archived_at IS NULL
                                AND (
                                  s.entry_gregorian < ?
                                  OR (s.entry_gregorian = ? AND s.created_at < ?)
@@ -514,6 +525,7 @@ final class FinanceRoutes
                 $amount = (int) $fee['amount'];
                 $amountDue = (int) round($amount * (100 - $discountPercent) / 100.0);
                 $chargeId = Uuid::v4();
+                ChangeLog::track($db, 'student_charges', ['id' => $chargeId]);
 
                 Db::query(
                     $db,
@@ -545,6 +557,7 @@ final class FinanceRoutes
                 if ($fee === null) {
                     throw new ApiError(404, 'Tarif aktif tidak ditemukan.');
                 }
+                ChangeLog::track($db, 'student_charges', ['fee_type_id' => $fee['id']]);
                 $stats = self::createChargesForFee($db, $fee, $auth['user']['id']);
                 Helpers::audit($db, $auth, 'bulk_create_charges', 'fee_type', $fee['id'], [
                     'academicYear' => $fee['academic_year'],
@@ -576,8 +589,7 @@ final class FinanceRoutes
                 if ($existing === null) {
                     throw new ApiError(404, 'Jenis biaya tidak ditemukan.');
                 }
-                $revertColumns = ['name', 'amount', 'due_date', 'note', 'sibling_discount_percent', 'sibling_discount_eligible', 'is_active'];
-                $before = array_intersect_key($existing, array_flip($revertColumns));
+                ChangeLog::track($db, 'fee_types', ['id' => $feeId]);
                 $name = array_key_exists('name', $body)
                     ? (string) Domain::cleanText($body['name'], 120, 'Nama biaya', false)
                     : $existing['name'];
@@ -618,11 +630,7 @@ final class FinanceRoutes
                     ]
                 );
                 $updated = Db::fetchOne($db, 'SELECT * FROM fee_types WHERE id = ?', [$existing['id']]);
-                Helpers::audit($db, $auth, 'update', 'fee_type', $existing['id'], [
-                    'reversible' => true,
-                    'before' => $before,
-                    'after' => array_intersect_key($updated, array_flip($revertColumns)),
-                ]);
+                Helpers::audit($db, $auth, 'update', 'fee_type', $existing['id']);
                 return Helpers::normalizeFee($updated);
             });
 
@@ -676,9 +684,9 @@ final class FinanceRoutes
                      )
                    LEFT JOIN (
                      SELECT charge_id, SUM(amount) AS amount_paid
-                     FROM payments GROUP BY charge_id
+                     FROM payments WHERE voided_at IS NULL GROUP BY charge_id
                    ) p ON p.charge_id = c.id
-                   WHERE s.status = 'santri'
+                   WHERE s.status = 'santri' AND s.archived_at IS NULL
                      AND (? IS NULL OR EXISTS (
                        SELECT 1 FROM fee_types scoped_fee
                        WHERE scoped_fee.id = ? AND (scoped_fee.class_level IS NULL OR scoped_fee.class_level = s.class_level)
@@ -738,7 +746,7 @@ final class FinanceRoutes
                    COALESCE(SUM(p.amount), 0) AS amount_paid
                  FROM student_charges c
                  JOIN fee_types f ON f.id = c.fee_type_id
-                 LEFT JOIN payments p ON p.charge_id = c.id
+                 LEFT JOIN payments p ON p.charge_id = c.id AND p.voided_at IS NULL
                  WHERE c.student_id = ?
                  GROUP BY c.id, f.name, f.academic_year
                  ORDER BY f.academic_year DESC, f.name',
@@ -789,7 +797,7 @@ final class FinanceRoutes
                     throw new ApiError(400, 'Potongan harus berada di antara 0 dan nominal tagihan.');
                 }
 
-                $paidRow = Db::fetchOne($db, 'SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE charge_id = ?', [$existing['id']]);
+                $paidRow = Db::fetchOne($db, 'SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE charge_id = ? AND voided_at IS NULL', [$existing['id']]);
                 if ($amountWaived + (int) ($paidRow['total'] ?? 0) > $amountDue) {
                     throw new ApiError(400, 'Potongan dan pembayaran yang tercatat melebihi tagihan.');
                 }
@@ -801,6 +809,7 @@ final class FinanceRoutes
                     ? Domain::cleanText($body['note'], 1000, 'Catatan')
                     : $existing['note'];
 
+                ChangeLog::track($db, 'student_charges', ['id' => $chargeId]);
                 Db::query(
                     $db,
                     'UPDATE student_charges SET amount_due = ?, amount_waived = ?, due_date = ?,
@@ -836,13 +845,14 @@ final class FinanceRoutes
                 if ($found === null) {
                     throw new ApiError(404, 'Tagihan tidak ditemukan.');
                 }
-                $paid = Db::fetchOne($db, 'SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE charge_id = ?', [$chargeId]);
+                $paid = Db::fetchOne($db, 'SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE charge_id = ? AND voided_at IS NULL', [$chargeId]);
                 $outstanding = (int) $found['amount_due'] - (int) $found['amount_waived'] - (int) ($paid['total'] ?? 0);
                 if ($amount > $outstanding) {
                     throw new ApiError(400, 'Pembayaran melebihi sisa tagihan.');
                 }
 
                 $paymentId = Uuid::v4();
+                ChangeLog::track($db, 'payments', ['id' => $paymentId]);
                 $receiptNumber = 'PP-' . gmdate('Ymd') . '-' . strtoupper(substr($paymentId, 0, 8));
                 Db::query(
                     $db,
@@ -868,7 +878,7 @@ final class FinanceRoutes
                 [$params[0]]
             );
             $payments = array_map(
-                static fn (array $r): array => Helpers::normalizeTimestampFields($r, ['paid_at', 'created_at']),
+                static fn (array $r): array => Helpers::normalizeTimestampFields($r, ['paid_at', 'created_at', 'voided_at']),
                 $rows
             );
             return ['status' => 200, 'json' => ['payments' => $payments]];
@@ -877,7 +887,7 @@ final class FinanceRoutes
         $routes[] = ['GET', '#^/api/finance/students/([^/]+)/savings$#', static function (array $req, array $params) use ($pdo): array {
             Auth::requireRoles($req['auth'], ['superadmin', 'finance']);
             $studentId = $params[0];
-            $student = Db::fetchOne($pdo, 'SELECT id FROM students WHERE id = ?', [$studentId]);
+            $student = Db::fetchOne($pdo, 'SELECT id FROM students WHERE id = ? AND archived_at IS NULL', [$studentId]);
             if ($student === null) {
                 throw new ApiError(404, 'Data santri tidak ditemukan.');
             }
@@ -891,22 +901,13 @@ final class FinanceRoutes
                  LIMIT 200',
                 [$studentId]
             );
-            $balRow = Db::fetchOne(
-                $pdo,
-                "SELECT COALESCE(SUM(CASE
-                   WHEN transaction_type IN ('deposit', 'adjustment_credit') THEN amount
-                   ELSE -amount
-                 END), 0) AS balance
-                 FROM savings_transactions WHERE student_id = ?",
-                [$studentId]
-            );
             $transactions = array_map(
                 static fn (array $r): array => Helpers::normalizeTimestampFields($r, ['created_at']),
                 $txRows
             );
             return [
                 'status' => 200,
-                'json' => ['transactions' => $transactions, 'balance' => (int) ($balRow['balance'] ?? 0)],
+                'json' => ['transactions' => $transactions, 'balance' => Helpers::savingsBalance($pdo, $studentId)],
             ];
         }];
 
@@ -924,25 +925,17 @@ final class FinanceRoutes
             $description = (string) Domain::cleanText($body['description'] ?? null, 250, 'Keterangan transaksi', false);
 
             $txResult = Db::transaction($pdo, static function (PDO $db) use ($auth, $studentId, $type, $amount, $description): array {
-                $student = Db::fetchOne($db, 'SELECT id FROM students WHERE id = ? FOR UPDATE', [$studentId]);
+                $student = Db::fetchOne($db, 'SELECT id FROM students WHERE id = ? AND archived_at IS NULL FOR UPDATE', [$studentId]);
                 if ($student === null) {
                     throw new ApiError(404, 'Data santri tidak ditemukan.');
                 }
-                $balRow = Db::fetchOne(
-                    $db,
-                    "SELECT COALESCE(SUM(CASE
-                       WHEN transaction_type IN ('deposit', 'adjustment_credit') THEN amount
-                       ELSE -amount
-                     END), 0) AS balance
-                     FROM savings_transactions WHERE student_id = ?",
-                    [$studentId]
-                );
-                $balance = (int) ($balRow['balance'] ?? 0);
+                $balance = Helpers::savingsBalance($db, $studentId);
                 if ($type === 'withdrawal' && $amount > $balance) {
                     throw new ApiError(400, 'Saldo tabungan tidak cukup untuk penarikan ini.');
                 }
 
                 $txId = Uuid::v4();
+                ChangeLog::track($db, 'savings_transactions', ['id' => $txId]);
                 Db::query(
                     $db,
                     'INSERT INTO savings_transactions(id, student_id, transaction_type, amount, description, recorded_by)
@@ -966,10 +959,10 @@ final class FinanceRoutes
         }];
 
         $routes[] = ['GET', '#^/api/finance/students/([^/]+)/qr$#', static function (array $req, array $params) use ($pdo): array {
-            Auth::requireRoles($req['auth'], ['superadmin', 'finance']);
+            Auth::requireRoles($req['auth'], ['superadmin', 'finance', 'secretary']);
             $row = Db::fetchOne(
                 $pdo,
-                "SELECT nis FROM students WHERE id = ? AND status = 'santri'",
+                "SELECT nis FROM students WHERE id = ? AND status = 'santri' AND archived_at IS NULL",
                 [$params[0]]
             );
             if ($row === null) {
@@ -997,7 +990,7 @@ final class FinanceRoutes
             Db::transaction($pdo, static function (PDO $db) use ($auth, $studentId, $activationHash, $expiresDb): void {
                 $student = Db::fetchOne(
                     $db,
-                    "SELECT id FROM students WHERE id = ? AND status = 'santri' FOR UPDATE",
+                    "SELECT id FROM students WHERE id = ? AND status = 'santri' AND archived_at IS NULL FOR UPDATE",
                     [$studentId]
                 );
                 if ($student === null) {
@@ -1057,7 +1050,7 @@ final class FinanceRoutes
                        ss.failed_pin_attempts, ss.pin_locked_until
                      FROM students s
                      JOIN student_security ss ON ss.student_id = s.id
-                     WHERE s.nis = ? AND s.status = 'santri'
+                     WHERE s.nis = ? AND s.status = 'santri' AND s.archived_at IS NULL
                      FOR UPDATE",
                     [$nis]
                 );
@@ -1140,7 +1133,7 @@ final class FinanceRoutes
             $purchase = Db::transaction($pdo, static function (PDO $db) use ($auth, $nis, $pin, $amount, $description): array {
                 $student = Db::fetchOne(
                     $db,
-                    "SELECT id, name FROM students WHERE nis = ? AND status = 'santri' FOR UPDATE",
+                    "SELECT id, name FROM students WHERE nis = ? AND status = 'santri' AND archived_at IS NULL FOR UPDATE",
                     [$nis]
                 );
                 if ($student === null) {
@@ -1176,21 +1169,13 @@ final class FinanceRoutes
                     return ['error' => 'NIS atau PIN tidak valid.'];
                 }
 
-                $balRow = Db::fetchOne(
-                    $db,
-                    "SELECT COALESCE(SUM(CASE
-                       WHEN transaction_type IN ('deposit', 'adjustment_credit') THEN amount
-                       ELSE -amount
-                     END), 0) AS balance
-                     FROM savings_transactions WHERE student_id = ?",
-                    [$student['id']]
-                );
-                $balance = (int) ($balRow['balance'] ?? 0);
+                $balance = Helpers::savingsBalance($db, $student['id']);
                 if ($amount > $balance) {
                     return ['error' => 'Saldo tabungan tidak cukup.'];
                 }
 
                 $txId = Uuid::v4();
+                ChangeLog::track($db, 'savings_transactions', ['id' => $txId]);
                 $receiptNumber = 'KP-' . gmdate('Ymd') . '-' . strtoupper(substr($txId, 0, 8));
                 Db::query(
                     $db,

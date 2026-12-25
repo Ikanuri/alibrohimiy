@@ -1727,3 +1727,58 @@ body.auth-view .page-wrap {
     transition-duration: .01ms !important;
   }
 }
+
+/* Fitur tambahan: audit, koorda, kartu santri, surat */
+.audit-meta div + div { margin-top: 3px; }
+.revert-conflict { margin: 14px 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+.revert-conflict legend { padding: 0 6px; font-weight: 700; color: var(--ink); }
+.duplicate-list { margin: 8px 0; padding-left: 18px; }
+.duplicate-list li + li { margin-top: 6px; }
+.table-scroll { max-height: 420px; overflow: auto; }
+.row-selected { background: var(--primary-soft); }
+.region-toggle { display: inline-block; width: 24px; border: 0; background: none; color: var(--primary); cursor: pointer; }
+.region-depth-1 { padding-left: 44px !important; }
+.region-depth-2 { padding-left: 74px !important; }
+.student-photo-row { display: flex; align-items: center; gap: 16px; }
+.student-photo-preview { display: grid; place-items: center; width: 84px; height: 112px; overflow: hidden; border: 1px solid var(--line); border-radius: 4px; text-align: center; }
+.student-photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+
+.card-editor { display: flex; flex-wrap: wrap; gap: 24px; }
+.card-preview { flex: 0 1 auto; max-width: 100%; overflow: auto; }
+.card-preview .id-card { box-shadow: 0 0 0 1px var(--line); }
+.card-settings { flex: 1 1 340px; display: grid; gap: 12px; align-content: start; }
+.card-field-row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.card-field-row > input { flex: 1 1 160px; margin-bottom: 8px; }
+.card-number { display: grid; gap: 2px; font-size: 12px; }
+.card-number input { width: 92px; }
+.card-number input[type="color"] { height: 38px; padding: 3px; }
+.card-number input:not([type="color"]), .table-tools > select, .sort-control > input { min-height: 38px; padding: 6px 10px; border: 1px solid #e4e6fc; border-radius: 4px; color: var(--ink); background: #fdfdff; }
+#koorda-create-form input { padding-left: 12px; }
+.card-check { min-width: 92px; padding-bottom: 8px; }
+
+.id-card { position: relative; overflow: hidden; background: #fff; font-family: Arial, sans-serif; line-height: 1.15; }
+.card-background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.card-field { position: absolute; }
+.card-photo { object-fit: cover; }
+.card-photo-empty { display: grid; place-items: center; border: 1px dashed #888; background: rgba(255, 255, 255, 0.7); color: #555; font-size: 9pt; }
+.card-preview [data-card-field] { cursor: move; touch-action: none; }
+.card-preview [data-card-field]:hover, .card-preview [data-card-field]:focus { outline: 2px solid var(--primary); }
+
+.letter { color: #000; background: #fff; font-family: "Times New Roman", serif; font-size: 12pt; line-height: 1.4; }
+.letter p { margin: 0; color: #000; white-space: pre-wrap; }
+.letter .letter-title { text-align: center; font-weight: 700; }
+.letterhead { display: block; width: 100%; margin-bottom: 6mm; }
+.letter-signatures { display: grid; grid-template-columns: repeat(auto-fit, minmax(50mm, 1fr)); gap: 8mm; margin-top: 10mm; text-align: center; break-inside: avoid; }
+.letter-signatures > :only-child { justify-self: end; min-width: 60mm; }
+.letter .letter-sign-name { margin-top: 20mm; font-weight: 700; }
+.letter-preview { padding: 20px; border: 1px solid var(--line); border-radius: 6px; overflow: auto; }
+
+#print-area { display: none; }
+@media print {
+  body > *:not(#print-area) { display: none !important; }
+  html, body { min-width: 0; margin: 0; padding: 0; background: #fff; }
+  #print-area { display: block; }
+  #print-area .id-card { outline: 0.2mm dashed #999; outline-offset: -0.2mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .card-sheet { display: grid; justify-content: center; }
+  .card-sheet + .card-sheet { break-before: page; }
+}
