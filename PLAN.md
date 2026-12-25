@@ -12,7 +12,10 @@ adalah rancangan yang belum dijalankan atau diuji.
 | Data ganda | NIK tetap opsional (dianjurkan diisi). Cukup peringatan, tidak memblokir |
 | Tanggal boyong | Tetap opsional, karena sering tidak diketahui pasti |
 | Data alumni | Tambahan yang dibutuhkan hanya **alamat sekarang** (untuk koorda). Pekerjaan, alasan boyong, dan tanggal wafat tidak perlu |
+| Koorda | Dibagi menurut jumlah alumni: bisa satu kabupaten, gabungan daerah, atau pecahan kecamatan per kelompok desa. Pembagiannya sering berubah |
 | Cetak | Kartu santri dan surat, dibuat fleksibel: template bisa diunggah dan tata letak bisa diubah |
+| Kartu santri | Ukuran mengikuti KTP, foto opsional, dicetak dengan printer biasa (A4/folio) |
+| Surat | Terutama surat izin pulang/keluar, dan pengurus bisa membuat jenis surat lain sendiri |
 
 ## Urutan pengerjaan
 
@@ -178,18 +181,50 @@ CREATE TABLE koorda (
   id CHAR(36) PRIMARY KEY,
   name VARCHAR(120) NOT NULL UNIQUE
 );
+-- satu baris = satu wilayah yang masuk ke satu koorda
 CREATE TABLE koorda_regions (
+  region_code VARCHAR(20) PRIMARY KEY,  -- kode kabupaten, kecamatan, ATAU desa
   koorda_id CHAR(36) NOT NULL,
-  regency_code VARCHAR(20) NOT NULL,
-  district_code VARCHAR(20) NOT NULL DEFAULT '',  -- '' = seluruh kabupaten
-  PRIMARY KEY (regency_code, district_code),
   FOREIGN KEY (koorda_id) REFERENCES koorda(id) ON DELETE CASCADE
 );
 ```
 
-Koorda alumni ditentukan otomatis dari wilayah: cocokkan kecamatan dulu, lalu
-kabupaten. Jika alamat sekarang kosong, pakai alamat asal dan **tandai** bahwa
-itu perkiraan. Daftar alumni bisa disaring dan diekspor per koorda.
+### Pembagian yang lentur
+Koorda dibagi menurut jumlah alumni, dan pembagiannya terus berubah. Karena itu
+wilayah bisa dimasukkan di tingkat mana pun, dan **yang paling rinci menang**:
+
+| Kebutuhan | Cara mengaturnya |
+|---|---|
+| Satu kabupaten jadi satu koorda | Masukkan kode kabupaten |
+| Daerah sedikit alumni digabung | Masukkan beberapa kabupaten/kecamatan ke koorda yang sama |
+| Kecamatan padat dipecah dua atau tiga | Masukkan desa-desanya ke koorda masing-masing |
+
+```php
+// desa -> kecamatan -> kabupaten; yang pertama ketemu dipakai
+function koordaFor(array $map, array $alamat): ?string
+{
+    foreach (['village_code', 'district_code', 'regency_code'] as $level) {
+        $code = $alamat[$level] ?? '';
+        if ($code !== '' && isset($map[$code])) {
+            return $map[$code];
+        }
+    }
+    return null; // tampil sebagai "belum masuk koorda"
+}
+```
+
+Koorda **dihitung saat ditampilkan**, tidak disimpan di data alumni. Saat
+pembagian diubah, semua alumni langsung ikut tanpa diedit satu per satu.
+Perubahan pembagian dicatat di log, sehingga bisa dibatalkan.
+
+### Layar pengaturan
+- Daftar wilayah bertingkat (kabupaten, kecamatan, desa) dengan **jumlah alumni**
+  di tiap baris, untuk membantu memutuskan pemecahan atau penggabungan.
+- Centang beberapa wilayah, lalu pindahkan ke satu koorda.
+- Ringkasan jumlah alumni per koorda, dan daftar yang belum masuk koorda.
+
+Jika alamat sekarang kosong, pakai alamat asal dan **tandai** bahwa itu
+perkiraan. Daftar alumni bisa disaring dan diekspor per koorda.
 
 ## 4. Peringatan data ganda
 
@@ -232,54 +267,90 @@ ALTER TABLE students
 ## 6. Kartu santri dan surat
 
 ### Kartu santri
+- Ukuran kartu mengikuti KTP: **85,6 × 54 mm**.
 - Unggah gambar template (JPG atau PNG).
-- Geser posisi nama, NIS, dan QR di layar. QR bisa memakai pembuat QR yang
+- Geser posisi nama, NIS, QR, dan foto di layar. QR bisa memakai pembuat QR yang
   sudah ada di aplikasi.
+- **Foto opsional.** Template bisa dibuat dengan atau tanpa kotak foto, dan
+  santri tanpa foto tetap bisa dicetak kartunya.
 - Simpan tata letak, lalu cetak satu atau banyak lewat dialog cetak browser.
 
-Posisi disimpan dalam persen agar tidak bergantung ukuran layar:
+Posisi disimpan dalam persen. Ukuran foto awal 21 × 28 mm mengikuti tampilan
+KTP, **perlu dicocokkan dengan mengukur KTP asli** dan bisa diubah:
 
 ```json
 {
   "widthMm": 85.6,
   "heightMm": 54,
   "fields": [
-    { "key": "name", "x": 35, "y": 40, "fontPt": 11, "bold": true, "align": "left" },
-    { "key": "nis",  "x": 35, "y": 52, "fontPt": 9 },
-    { "key": "qr",   "x": 72, "y": 58, "sizePct": 22 }
+    { "key": "photo", "x": 72, "y": 22, "widthMm": 21, "heightMm": 28, "optional": true },
+    { "key": "name", "x": 5,  "y": 40, "fontPt": 11, "bold": true, "align": "left" },
+    { "key": "nis",  "x": 5,  "y": 52, "fontPt": 9 },
+    { "key": "qr",   "x": 5,  "y": 65, "sizePct": 18 }
   ]
 }
 ```
 
+Printer biasa cukup: **10 kartu per lembar** A4 atau folio (2 kolom × 5 baris),
+dengan garis potong. Cetak pada skala 100% ("ukuran sebenarnya"), sebaiknya di
+kertas tebal lalu dilaminasi.
+
 ```css
+@page { size: A4; margin: 10mm; }
 @media print {
   body > *:not(#print-area) { display: none !important; }
-  .id-card { width: 85.6mm; height: 54mm; position: relative; break-inside: avoid; }
+  #print-area { display: grid; grid-template-columns: repeat(2, 85.6mm); gap: 1mm; }
+  .id-card { width: 85.6mm; height: 54mm; position: relative;
+             break-inside: avoid; outline: 0.2mm dashed #999; }
   .id-card .field { position: absolute; }
 }
 ```
 
-Keamanan unggahan: hanya JPG/PNG (periksa isi file, bukan hanya ekstensinya),
-batasi ukuran, simpan di luar folder publik, dan sertakan dalam backup.
+Foto dikecilkan sebelum diunggah agar penyimpanan tidak membengkak. Keamanan
+unggahan (template dan foto): hanya JPG/PNG (periksa isi file, bukan hanya
+ekstensinya), batasi ukuran, simpan di luar folder publik, dan sertakan dalam
+backup.
 
 ### Surat
-Template teks yang bisa diedit pengurus, dengan isian otomatis:
+Surat yang paling sering dibuat adalah **surat izin santri pulang/keluar**.
+Jenis surat tidak dikunci di kode: pengurus bisa menambah, menyalin, dan
+mengubah template sendiri.
 
-```js
-const isi = { nama: santri.name, nis: santri.nis, kamar: santri.room };
-const html = escapeHtml(template)
-  .replace(/\{(\w+)\}/g, (asli, kunci) => kunci in isi ? escapeHtml(isi[kunci]) : asli);
+- Pilih kertas A4 atau folio, unggah gambar kop surat (opsional).
+- Isian otomatis dari data santri: `{nama}`, `{nis}`, `{kelas}`, `{kamar}`,
+  `{alamat}`, `{nama_ayah}`, `{tanggal_hari_ini}`.
+- Isian tambahan per template, ditanyakan saat surat dibuat. Untuk izin pulang:
+  `{keperluan}`, `{tanggal_pergi}`, `{tanggal_kembali}`.
+- Bagian tanda tangan bisa diatur (jabatan dan nama).
+- Template bawaan pertama: surat izin pulang.
+
+```json
+{
+  "name": "Surat izin pulang",
+  "paper": "A4",
+  "body": "Diberikan izin kepada {nama} (NIS {nis}), kamar {kamar}, untuk {keperluan} dari {tanggal_pergi} sampai {tanggal_kembali}.",
+  "extraFields": [
+    { "key": "keperluan",       "label": "Keperluan",       "type": "text" },
+    { "key": "tanggal_pergi",   "label": "Tanggal pergi",   "type": "date" },
+    { "key": "tanggal_kembali", "label": "Tanggal kembali", "type": "date" }
+  ]
+}
 ```
 
-## Pertanyaan untuk pemilik
+```js
+const html = escapeHtml(template.body)
+  .replace(/\{(\w+)\}/g, (asli, kunci) =>
+    Object.hasOwn(isi, kunci) ? escapeHtml(isi[kunci]) : asli);
+```
 
-1. Pembatalan penuh berlaku sejak fitur dipasang. Apakah itu cukup?
-2. Koorda dibagi per kabupaten, kecamatan, atau gabungan wilayah?
-3. Kartu santri perlu foto? Ukurannya berapa, dan dicetak dengan printer apa?
-4. Surat apa saja yang paling sering dibuat? Mohon contohnya, dengan data asli
-   disamarkan.
-5. Jenis perubahan yang dikecualikan dari pembatalan (login, sandi, PIN),
-   apakah disetujui?
+## Sudah dijawab pemilik
+- Pembatalan berlaku sejak fitur dipasang: cukup.
+- Login, ganti sandi, dan PIN dikecualikan dari pembatalan: setuju.
+
+## Masih perlu dipastikan (tidak menghambat tahap 1-4)
+1. Surat izin perlu nomor surat otomatis?
+2. Surat izin yang dibuat perlu disimpan riwayatnya (siapa izin, kapan kembali)?
+3. Mohon contoh surat izin yang dipakai sekarang, dengan data asli disamarkan.
 
 ## Sebelum dipakai dengan data asli
 
