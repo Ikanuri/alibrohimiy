@@ -11,3 +11,16 @@
 ## Commit
 
 - Jangan sertakan baris `Claude-Session` di pesan commit.
+
+## Branch PR ke pemilik source
+
+Branch `pr-source` khusus untuk pull request ke `XFile126/alibrohimiy`.
+
+- **Jangan ikutkan** ke branch ini:
+  1. `PATCHNOTES.md` beserta folder `docs/`
+  2. `CLAUDE.md`
+  3. `PLAN.md`
+- Hapus juga tautan ke berkas-berkas itu di berkas lain (sekarang ada di `README.md` dan `handoff.md`).
+- **Jangan merge** branch kerja atau `main` fork ke `pr-source`, karena berkas dan riwayatnya akan ikut. Salin isi berkasnya, lalu buat commit baru.
+- Pangkalnya `main` milik pemilik source.
+- Perbarui `pr-source` hanya kalau diminta.
