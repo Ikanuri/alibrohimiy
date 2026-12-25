@@ -6,6 +6,7 @@ namespace App\Routes;
 
 use App\ApiError;
 use App\Auth;
+use App\ChangeLog;
 use App\Db;
 use App\Domain;
 use App\Helpers;
@@ -37,8 +38,14 @@ final class StudentRoutes
         ['key' => 'classSection',   'header' => 'Rombongan',          'example' => 'A'],
         ['key' => 'room',           'header' => 'Kamar',              'example' => 'A1'],
         ['key' => 'departureDate',  'header' => 'Tgl Boyong',         'example' => '01/06/2026'],
+        ['key' => 'departureIsEstimate', 'header' => 'Tgl Boyong Perkiraan', 'example' => 'Ya / Tidak'],
         ['key' => 'alumniContact',  'header' => 'Kontak Alumni',      'example' => '08129876543'],
         ['key' => 'isDeceased',     'header' => 'Sudah Wafat',        'example' => 'Wafat / Belum'],
+        ['key' => 'currentAddress',  'header' => 'Alamat Sekarang',    'example' => 'Jl. Raya No. 1'],
+        ['key' => 'currentVillage',  'header' => 'Desa Sekarang',      'example' => 'Rombasan'],
+        ['key' => 'currentDistrict', 'header' => 'Kecamatan Sekarang', 'example' => 'Pragaan'],
+        ['key' => 'currentRegency',  'header' => 'Kabupaten Sekarang', 'example' => 'Sumenep'],
+        ['key' => 'currentProvince', 'header' => 'Provinsi Sekarang',  'example' => 'Jawa Timur'],
     ];
 
     public static function register(array &$routes, PDO $pdo): void
@@ -47,7 +54,7 @@ final class StudentRoutes
             $auth = Auth::requireAuth($req['auth']);
             $query = $req['query'];
 
-            $conditions = [];
+            $conditions = ['archived_at IS NULL'];
             $values = [];
             if ($auth['user']['role'] === 'alumni') {
                 $conditions[] = 'status = ?';
@@ -75,7 +82,7 @@ final class StudentRoutes
             $values[] = $limit;
             $values[] = $offset;
 
-            $where = $conditions !== [] ? 'WHERE ' . implode(' AND ', $conditions) : '';
+            $where = 'WHERE ' . implode(' AND ', $conditions);
             $columns = in_array($auth['user']['role'], ['superadmin', 'secretary', 'alumni'], true)
                 ? '*'
                 : 'id, nis, name, status, gender, class_level, class_section, room, updated_at';
@@ -114,7 +121,7 @@ final class StudentRoutes
             }
 
             $regionColumn = $level === 'regency' ? 'regency' : ($level === 'district' ? 'district' : 'village');
-            $popConds = ['status = ?'];
+            $popConds = ['archived_at IS NULL', 'status = ?'];
             $params = [$status];
             if ($gender !== 'all') {
                 $popConds[] = 'gender = ?';
@@ -132,17 +139,17 @@ final class StudentRoutes
             $conds = [...$popConds, "{$regionColumn} IS NOT NULL", "TRIM({$regionColumn}) <> ''"];
             $groupCols = $level === 'regency' ? 'regency' : ($level === 'district' ? 'regency, district' : 'regency, district, village');
 
-            $summaryRows = Db::fetchAll($pdo, 'SELECT gender, status, COUNT(*) AS count FROM students GROUP BY gender, status');
+            $summaryRows = Db::fetchAll($pdo, 'SELECT gender, status, COUNT(*) AS count FROM students WHERE archived_at IS NULL GROUP BY gender, status');
             $classRows = Db::fetchAll(
                 $pdo,
                 "SELECT gender, class_level, COUNT(*) AS count FROM students
-                 WHERE status = 'santri' AND class_level IS NOT NULL AND TRIM(class_level) <> ''
+                 WHERE archived_at IS NULL AND status = 'santri' AND class_level IS NOT NULL AND TRIM(class_level) <> ''
                  GROUP BY gender, class_level ORDER BY gender, class_level"
             );
             $roomRows = Db::fetchAll(
                 $pdo,
                 "SELECT gender, room, COUNT(*) AS count FROM students
-                 WHERE status = 'santri' AND room IS NOT NULL AND TRIM(room) <> ''
+                 WHERE archived_at IS NULL AND status = 'santri' AND room IS NOT NULL AND TRIM(room) <> ''
                  GROUP BY gender, room ORDER BY gender, room"
             );
             $regionRows = Db::fetchAll(
@@ -201,9 +208,16 @@ final class StudentRoutes
                 ? Helpers::assertEnum($body['familyCardStatus'], ['pending', 'verified'], 'Status setor Kartu Keluarga')
                 : 'pending';
 
-            $student = Db::transaction($pdo, static function (PDO $db) use ($auth, $input, $familyCardStatus): array {
+            $confirmed = ($body['confirmDuplicate'] ?? false) === true;
+            $student = Db::transaction($pdo, static function (PDO $db) use ($auth, $input, $familyCardStatus, $isAlumniAdmin, $confirmed): array {
+                Helpers::assertNikAvailable($db, $input['nik']);
+                $similar = $confirmed ? [] : Helpers::findSimilarStudents($db, $input, $isAlumniAdmin);
+                if ($similar !== []) {
+                    throw new ApiError(409, 'Ada data yang mirip. Periksa dulu sebelum menyimpan.', ['possibleDuplicates' => $similar]);
+                }
                 $nis = Domain::generateNis($db, substr($input['entryHijri'], 0, 4), $input['gender']);
                 $id = Uuid::v4();
+                ChangeLog::track($db, 'students', ['id' => $id]);
                 $fields = array_keys(Helpers::STUDENT_COLUMNS);
                 $columns = array_values(Helpers::STUDENT_COLUMNS);
                 $values = array_map(static fn (string $f): mixed => $input[$f], $fields);
@@ -252,7 +266,7 @@ final class StudentRoutes
 
         $routes[] = ['GET', '#^/api/students/export$#', static function (array $req) use ($pdo): array {
             Auth::requireRoles($req['auth'], ['superadmin', 'secretary']);
-            $rows = Db::fetchAll($pdo, 'SELECT * FROM students ORDER BY LOWER(name), nis');
+            $rows = Db::fetchAll($pdo, 'SELECT * FROM students WHERE archived_at IS NULL ORDER BY LOWER(name), nis');
             $headers = array_column(self::EXCEL_COLUMNS, 'header');
             $sheetRows = [$headers];
 
@@ -281,6 +295,12 @@ final class StudentRoutes
                     'departureDate' => Helpers::isoToDmy($row['departure_date'] ?? null),
                     'alumniContact' => $row['alumni_contact'] ?? '',
                     'isDeceased' => ((int) ($row['is_deceased'] ?? 0)) === 1 ? 'true' : 'false',
+                    'departureIsEstimate' => (int) $row['departure_is_estimate'] === 1 ? 'Ya' : '',
+                    'currentAddress' => $row['current_address'] ?? '',
+                    'currentVillage' => $row['current_village'] ?? '',
+                    'currentDistrict' => $row['current_district'] ?? '',
+                    'currentRegency' => $row['current_regency'] ?? '',
+                    'currentProvince' => $row['current_province'] ?? '',
                 ];
                 $sheetRows[] = array_map(static fn (array $c): string => (string) ($map[$c['key']] ?? ''), self::EXCEL_COLUMNS);
             }
@@ -339,9 +359,16 @@ final class StudentRoutes
                 $headerMap[str_replace(' *', '', $col['header'])] = $col['key'];
             }
 
+            // Baris yang mirip data lama dilaporkan dulu; pengguna mengirim ulang nomor barisnya untuk menyimpannya.
+            $confirmedRows = array_flip(array_filter(explode(',', (string) ($_POST['confirmRows'] ?? '')), 'ctype_digit'));
+            ChangeLog::setBatch(Uuid::v4());
+
             $results = [];
             foreach ($rows as $i => $row) {
                 $rowNum = $i + 2;
+                if ($confirmedRows !== [] && !isset($confirmedRows[$rowNum])) {
+                    continue;
+                }
                 $body = [];
                 foreach ($headerMap as $excelHeader => $jsKey) {
                     $val = $row[$excelHeader] ?? ($row[$excelHeader . ' *'] ?? '');
@@ -366,6 +393,7 @@ final class StudentRoutes
 
                 $deceasedVal = mb_strtolower(trim((string) ($body['isDeceased'] ?? '')), 'UTF-8');
                 $body['isDeceased'] = in_array($deceasedVal, ['wafat', 'true', '1', 'ya'], true);
+                $body['departureIsEstimate'] = in_array(mb_strtolower($body['departureIsEstimate'], 'UTF-8'), ['ya', 'true', '1'], true);
 
                 foreach (['nik', 'birthDate', 'departureDate'] as $optKey) {
                     if (empty($body[$optKey])) {
@@ -398,7 +426,8 @@ final class StudentRoutes
                     }
 
                     $input = Domain::validateStudentInput($body, true);
-                    $student = Db::transaction($pdo, static function (PDO $db) use ($auth, $input, $hasManualNis, $manualNis): array {
+                    $confirmed = $confirmedRows !== [];
+                    $student = Db::transaction($pdo, static function (PDO $db) use ($auth, $input, $hasManualNis, $manualNis, $confirmed): array {
                         if ($hasManualNis) {
                             $existing = Db::fetchOne(
                                 $db,
@@ -409,12 +438,20 @@ final class StudentRoutes
                             if ($existing !== null) {
                                 throw new ApiError(409, "No. Induk \"{$manualNis}\" sudah digunakan.");
                             }
+                        }
+                        Helpers::assertNikAvailable($db, $input['nik']);
+                        $similar = $confirmed ? [] : Helpers::findSimilarStudents($db, $input);
+                        if ($similar !== []) {
+                            throw new ApiError(409, 'Mirip dengan data yang sudah ada.', ['possibleDuplicates' => $similar]);
+                        }
+                        if ($hasManualNis) {
                             $nis = $manualNis;
                         } else {
                             $nis = Domain::generateNis($db, substr($input['entryHijri'], 0, 4), $input['gender']);
                         }
 
                         $id = Uuid::v4();
+                        ChangeLog::track($db, 'students', ['id' => $id]);
                         $fields = array_keys(Helpers::STUDENT_COLUMNS);
                         $columns = array_values(Helpers::STUDENT_COLUMNS);
                         $values = array_map(static fn (string $f): mixed => $input[$f], $fields);
@@ -434,6 +471,13 @@ final class StudentRoutes
                         return ['id' => $id, 'nis' => $nis, 'name' => $input['name']];
                     });
                     $results[] = ['row' => $rowNum, 'status' => 'ok', 'nis' => $student['nis'], 'name' => $student['name']];
+                } catch (ApiError $err) {
+                    $results[] = [
+                        'row' => $rowNum,
+                        'status' => isset($err->details['possibleDuplicates']) ? 'duplicate' : 'error',
+                        'name' => !empty($body['name']) ? $body['name'] : '(kosong)',
+                        'message' => $err->getMessage(),
+                    ] + $err->details;
                 } catch (\Throwable $err) {
                     $results[] = [
                         'row' => $rowNum,
@@ -445,10 +489,12 @@ final class StudentRoutes
             }
 
             $successCount = count(array_filter($results, static fn (array $r): bool => $r['status'] === 'ok'));
-            $errorCount = count($results) - $successCount;
+            $duplicateCount = count(array_filter($results, static fn (array $r): bool => $r['status'] === 'duplicate'));
+            $errorCount = count($results) - $successCount - $duplicateCount;
+            ChangeLog::setBatch(null);
             return [
                 'status' => 200,
-                'json' => ['successCount' => $successCount, 'errorCount' => $errorCount, 'results' => $results],
+                'json' => ['successCount' => $successCount, 'errorCount' => $errorCount, 'duplicateCount' => $duplicateCount, 'results' => $results],
             ];
         }];
 
@@ -458,59 +504,17 @@ final class StudentRoutes
             $studentId = $params[0];
 
             Db::transaction($pdo, static function (PDO $db) use ($auth, $studentId): void {
-                $student = Db::fetchOne(
+                ChangeLog::track($db, 'students', ['id' => $studentId]);
+                $archived = Db::query(
                     $db,
-                    'SELECT id, nis, name, status, gender, entry_hijri FROM students WHERE id = ? FOR UPDATE',
-                    [$studentId]
+                    'UPDATE students SET archived_at = NOW(3), archived_by = ?, updated_by = ?, updated_at = NOW(3)
+                     WHERE id = ? AND archived_at IS NULL',
+                    [$auth['user']['id'], $auth['user']['id'], $studentId]
                 );
-                if ($student === null) {
+                if ($archived->rowCount() === 0) {
                     throw new ApiError(404, 'Data santri tidak ditemukan.');
                 }
-
-                $familyRows = Db::fetchAll(
-                    $db,
-                    'SELECT family_id FROM student_family_members WHERE student_id = ? FOR UPDATE',
-                    [$studentId]
-                );
-                $deletedCounts = [];
-                $deleteRelated = static function (PDO $db, string $key, string $sql, array $values) use (&$deletedCounts): void {
-                    $deletedCounts[$key] = Db::query($db, $sql, $values)->rowCount();
-                };
-
-                $deleteRelated($db, 'payments',
-                    'DELETE p FROM payments p JOIN student_charges c ON c.id = p.charge_id WHERE c.student_id = ?',
-                    [$studentId]
-                );
-                $deleteRelated($db, 'charges', 'DELETE FROM student_charges WHERE student_id = ?', [$studentId]);
-                $deleteRelated($db, 'savingsTransactions', 'DELETE FROM savings_transactions WHERE student_id = ?', [$studentId]);
-                $deleteRelated($db, 'examScores', 'DELETE FROM exam_scores WHERE student_id = ?', [$studentId]);
-                $deleteRelated($db, 'examParticipants', 'DELETE FROM exam_participants WHERE student_id = ?', [$studentId]);
-                $deleteRelated($db, 'promotions', 'DELETE FROM student_promotions WHERE student_id = ?', [$studentId]);
-                $deleteRelated($db, 'comments', 'DELETE FROM teacher_comments WHERE student_id = ?', [$studentId]);
-                $deleteRelated($db, 'residences', 'DELETE FROM student_residences WHERE student_id = ?', [$studentId]);
-                $deleteRelated($db, 'placementHistory', 'DELETE FROM student_placement_history WHERE student_id = ?', [$studentId]);
-                $deleteRelated($db, 'statusHistory', 'DELETE FROM student_status_history WHERE student_id = ?', [$studentId]);
-                $deleteRelated($db, 'nisHistory', 'DELETE FROM nis_history WHERE student_id = ?', [$studentId]);
-                $deleteRelated($db, 'familyMemberships', 'DELETE FROM student_family_members WHERE student_id = ?', [$studentId]);
-                $deleteRelated($db, 'studentSecurity', 'DELETE FROM student_security WHERE student_id = ?', [$studentId]);
-
-                Db::query($db, 'DELETE FROM students WHERE id = ?', [$studentId]);
-                foreach ($familyRows as $familyRow) {
-                    Db::query(
-                        $db,
-                        'DELETE FROM student_families WHERE id = ? AND NOT EXISTS (
-                           SELECT 1 FROM student_family_members WHERE family_id = ?
-                         )',
-                        [$familyRow['family_id'], $familyRow['family_id']]
-                    );
-                }
-
-                Helpers::audit($db, $auth, 'delete', 'student', $studentId, [
-                    'nis' => $student['nis'],
-                    'name' => $student['name'],
-                    'status' => $student['status'],
-                    'relatedRecordsDeleted' => $deletedCounts,
-                ]);
+                Helpers::audit($db, $auth, 'archive', 'student', $studentId);
             });
 
             return ['status' => 204];
@@ -522,7 +526,7 @@ final class StudentRoutes
             $columns = in_array($auth['user']['role'], ['superadmin', 'secretary', 'alumni'], true)
                 ? '*'
                 : 'id, nis, name, status, gender, class_level, class_section, room';
-            $row = Db::fetchOne($pdo, "SELECT {$columns} FROM students WHERE id = ?", [$id]);
+            $row = Db::fetchOne($pdo, "SELECT {$columns} FROM students WHERE id = ? AND archived_at IS NULL", [$id]);
             if ($row === null) {
                 throw new ApiError(404, 'Data santri tidak ditemukan.');
             }
@@ -546,11 +550,12 @@ final class StudentRoutes
             $note = Domain::cleanText($body['note'] ?? null, 1000, 'Catatan pemeriksaan');
 
             $student = Db::transaction($pdo, static function (PDO $db) use ($auth, $id, $status, $note): array {
-                $found = Db::fetchOne($db, 'SELECT id FROM students WHERE id = ? FOR UPDATE', [$id]);
+                $found = Db::fetchOne($db, 'SELECT id FROM students WHERE id = ? AND archived_at IS NULL FOR UPDATE', [$id]);
                 if ($found === null) {
                     throw new ApiError(404, 'Data santri tidak ditemukan.');
                 }
                 $verified = $status === 'verified';
+                ChangeLog::track($db, 'students', ['id' => $id]);
                 Db::query(
                     $db,
                     'UPDATE students
@@ -583,7 +588,7 @@ final class StudentRoutes
             $body = $req['body'];
 
             $student = Db::transaction($pdo, static function (PDO $db) use ($auth, $id, $body): array {
-                $existing = Db::fetchOne($db, 'SELECT * FROM students WHERE id = ? FOR UPDATE', [$id]);
+                $existing = Db::fetchOne($db, 'SELECT * FROM students WHERE id = ? AND archived_at IS NULL FOR UPDATE', [$id]);
                 if ($existing === null) {
                     throw new ApiError(404, 'Data santri tidak ditemukan.');
                 }
@@ -592,34 +597,12 @@ final class StudentRoutes
                     throw new ApiError(403, 'Admin alumni hanya dapat mengubah data alumni.');
                 }
 
-                $existingInput = [
-                    'name' => $existing['name'],
-                    'nik' => $existing['nik'],
-                    'gender' => $existing['gender'],
-                    'entryGregorian' => $existing['entry_gregorian'],
-                    'entryHijri' => $existing['entry_hijri'],
-                    'birthPlace' => $existing['birth_place'],
-                    'birthDate' => $existing['birth_date'],
-                    'provinceCode' => $existing['province_code'],
-                    'province' => $existing['province'],
-                    'regencyCode' => $existing['regency_code'],
-                    'regency' => $existing['regency'],
-                    'districtCode' => $existing['district_code'],
-                    'district' => $existing['district'],
-                    'villageCode' => $existing['village_code'],
-                    'village' => $existing['village'],
-                    'hamlet' => $existing['hamlet'],
-                    'fatherName' => $existing['father_name'],
-                    'motherName' => $existing['mother_name'],
-                    'parentContact' => $existing['parent_contact'],
-                    'classLevel' => $existing['class_level'],
-                    'classSection' => $existing['class_section'],
-                    'room' => $existing['room'],
-                    'departureDate' => $existing['departure_date'],
-                    'alumniContact' => $existing['alumni_contact'],
-                    'isDeceased' => (bool) $existing['is_deceased'],
-                    'status' => $existing['status'],
-                ];
+                $existingInput = [];
+                foreach (Helpers::STUDENT_COLUMNS as $field => $column) {
+                    $existingInput[$field] = $existing[$column];
+                }
+                $existingInput['isDeceased'] = (bool) $existing['is_deceased'];
+                $existingInput['departureIsEstimate'] = (bool) $existing['departure_is_estimate'];
 
                 $merged = array_merge($existingInput, $body);
                 $merged['status'] = !empty($body['status']) ? $body['status'] : $existing['status'];
@@ -639,17 +622,12 @@ final class StudentRoutes
                     substr($input['entryHijri'], 0, 4) !== substr($existing['entry_hijri'], 0, 4)
                 );
                 $nis = $existing['nis'];
+                $nisReason = null;
                 if ($changedNisIdentity) {
                     if ($auth['user']['role'] !== 'superadmin') {
                         throw new ApiError(403, 'Perubahan tahun masuk atau jenis kelamin yang memengaruhi nomor induk harus dilakukan super admin.');
                     }
-                    $reason = (string) Domain::cleanText($body['nisCorrectionReason'] ?? null, 500, 'Alasan koreksi NIS', false);
-                    Db::query(
-                        $db,
-                        'INSERT INTO nis_history(id, student_id, nis, gender, reason, changed_by)
-                         VALUES (?, ?, ?, ?, ?, ?)',
-                        [Uuid::v4(), $existing['id'], $existing['nis'], $existing['gender'], $reason, $auth['user']['id']]
-                    );
+                    $nisReason = (string) Domain::cleanText($body['nisCorrectionReason'] ?? null, 500, 'Alasan koreksi NIS', false);
                     $nis = Domain::generateNis($db, substr($input['entryHijri'], 0, 4), $input['gender']);
                 }
 
@@ -657,7 +635,9 @@ final class StudentRoutes
                     ? [
                         'name', 'birthPlace', 'birthDate', 'provinceCode', 'province', 'regencyCode', 'regency',
                         'districtCode', 'district', 'villageCode', 'village', 'hamlet', 'fatherName', 'motherName',
-                        'nik', 'parentContact', 'departureDate', 'alumniContact', 'isDeceased',
+                        'nik', 'parentContact', 'departureDate', 'departureIsEstimate', 'alumniContact', 'isDeceased',
+                        'currentProvinceCode', 'currentProvince', 'currentRegencyCode', 'currentRegency', 'currentDistrictCode',
+                        'currentDistrict', 'currentVillageCode', 'currentVillage', 'currentAddress',
                     ]
                     : array_keys(Helpers::STUDENT_COLUMNS);
 
@@ -690,6 +670,8 @@ final class StudentRoutes
                 $queryParams[] = $auth['user']['id'];
                 $queryParams[] = $existing['id'];
 
+                Helpers::assertNikAvailable($db, $input['nik'], $existing['id']);
+                ChangeLog::track($db, 'students', ['id' => $existing['id']]);
                 Db::query(
                     $db,
                     'UPDATE students SET ' . implode(', ', $assignments) . ', nis = ?' . $familyCardSql . ',
@@ -700,57 +682,10 @@ final class StudentRoutes
 
                 $updated = Db::fetchOne($db, 'SELECT * FROM students WHERE id = ?', [$existing['id']]);
 
-                $placementChanged = false;
-                foreach (['class_level', 'class_section', 'room'] as $f) {
-                    if ($existing[$f] !== $updated[$f]) {
-                        $placementChanged = true;
-                        break;
-                    }
-                }
-                if ($placementChanged) {
-                    Db::query(
-                        $db,
-                        'INSERT INTO student_placement_history(
-                           id, student_id, old_class_level, old_class_section, old_room,
-                           new_class_level, new_class_section, new_room, changed_by
-                         ) VALUES (?,?,?,?,?,?,?,?,?)',
-                        [
-                            Uuid::v4(),
-                            $existing['id'],
-                            $existing['class_level'],
-                            $existing['class_section'],
-                            $existing['room'],
-                            $updated['class_level'],
-                            $updated['class_section'],
-                            $updated['room'],
-                            $auth['user']['id'],
-                        ]
-                    );
-                }
-
-                $residenceChanged = false;
-                foreach ([
-                    'province_code', 'province', 'regency_code', 'regency',
-                    'district_code', 'district', 'village_code', 'village', 'hamlet',
-                ] as $f) {
-                    if ($existing[$f] !== $updated[$f]) {
-                        $residenceChanged = true;
-                        break;
-                    }
-                }
-                if ($residenceChanged) {
-                    Helpers::recordResidence($db, $existing['id'], $input, $auth['user']['id']);
-                }
-
-                if ($existing['status'] !== $updated['status']) {
-                    $statusReason = (string) Domain::cleanText($body['statusReason'] ?? null, 500, 'Alasan perubahan status', false);
-                    Db::query(
-                        $db,
-                        'INSERT INTO student_status_history(id, student_id, old_status, new_status, reason, changed_by)
-                         VALUES (?, ?, ?, ?, ?, ?)',
-                        [Uuid::v4(), $existing['id'], $existing['status'], $updated['status'], $statusReason, $auth['user']['id']]
-                    );
-                }
+                $statusReason = $existing['status'] !== $updated['status']
+                    ? (string) Domain::cleanText($body['statusReason'] ?? null, 500, 'Alasan perubahan status', false)
+                    : null;
+                Helpers::recordStudentHistory($db, $existing, $updated, $auth['user']['id'], $statusReason, $nisReason);
 
                 Helpers::audit($db, $auth, 'update', 'student', $existing['id'], [
                     'statusChanged' => $existing['status'] !== $updated['status'],
@@ -766,7 +701,7 @@ final class StudentRoutes
             $auth = Auth::requireRoles($req['auth'], ['superadmin', 'secretary', 'alumni']);
             $id = $params[0];
             if ($auth['user']['role'] === 'alumni') {
-                $student = Db::fetchOne($pdo, 'SELECT status FROM students WHERE id = ?', [$id]);
+                $student = Db::fetchOne($pdo, 'SELECT status FROM students WHERE id = ? AND archived_at IS NULL', [$id]);
                 if ($student === null || $student['status'] !== 'alumni') {
                     throw new ApiError(404, 'Data alumni tidak ditemukan.');
                 }
@@ -801,11 +736,14 @@ final class StudentRoutes
             if ($table === null) {
                 throw new ApiError(404, 'Jenis riwayat tidak ditemukan.');
             }
-            $stmt = Db::query($pdo, "DELETE FROM {$table} WHERE id = ? AND student_id = ?", [$historyId, $studentId]);
-            if ($stmt->rowCount() === 0) {
-                throw new ApiError(404, 'Riwayat tidak ditemukan.');
-            }
-            Helpers::audit($pdo, $auth, 'delete_history', "student_{$kind}", $historyId, ['studentId' => $studentId]);
+            Db::transaction($pdo, static function (PDO $db) use ($auth, $table, $kind, $historyId, $studentId): void {
+                ChangeLog::track($db, $table, ['id' => $historyId, 'student_id' => $studentId]);
+                $stmt = Db::query($db, "DELETE FROM {$table} WHERE id = ? AND student_id = ?", [$historyId, $studentId]);
+                if ($stmt->rowCount() === 0) {
+                    throw new ApiError(404, 'Riwayat tidak ditemukan.');
+                }
+                Helpers::audit($db, $auth, 'delete_history', "student_{$kind}", $historyId, ['studentId' => $studentId]);
+            });
             return ['status' => 204];
         }];
 
@@ -856,6 +794,7 @@ final class StudentRoutes
             $id = Uuid::v4();
 
             $created = Db::transaction($pdo, static function (PDO $db) use ($auth, $id, $year, $level, $section): array {
+                ChangeLog::track($db, 'class_groups', ['id' => $id]);
                 Db::query(
                     $db,
                     'INSERT INTO class_groups(id, academic_year, class_level, class_section, created_by)
@@ -897,24 +836,33 @@ final class StudentRoutes
             $order = isset($body['sortOrder']) && is_numeric($body['sortOrder']) ? (int) $body['sortOrder'] : 0;
             $id = Uuid::v4();
 
-            Db::query(
-                $pdo,
-                'INSERT INTO class_levels(id, gender, name, sort_order, created_by, is_active)
-                 VALUES (?, ?, ?, ?, ?, 1)
-                 ON DUPLICATE KEY UPDATE sort_order = VALUES(sort_order), is_active = 1',
-                [$id, $gender, $name, $order, $auth['user']['id']]
-            );
-            $row = Db::fetchOne($pdo, 'SELECT * FROM class_levels WHERE gender = ? AND name = ?', [$gender, $name]);
+            $row = Db::transaction($pdo, static function (PDO $db) use ($auth, $id, $gender, $name, $order): array {
+                ChangeLog::track($db, 'class_levels', ['gender' => $gender, 'name' => $name]);
+                Db::query(
+                    $db,
+                    'INSERT INTO class_levels(id, gender, name, sort_order, created_by, is_active)
+                     VALUES (?, ?, ?, ?, ?, 1)
+                     ON DUPLICATE KEY UPDATE sort_order = VALUES(sort_order), is_active = 1',
+                    [$id, $gender, $name, $order, $auth['user']['id']]
+                );
+                $saved = Db::fetchOne($db, 'SELECT * FROM class_levels WHERE gender = ? AND name = ?', [$gender, $name]);
+                Helpers::audit($db, $auth, 'create', 'class_level', $saved['id']);
+                return $saved;
+            });
             return ['status' => 201, 'json' => ['classLevel' => Helpers::normalizeClassLevel($row)]];
         }];
 
         $routes[] = ['DELETE', '#^/api/class-levels/([^/]+)$#', static function (array $req, array $params) use ($pdo): array {
             $auth = Auth::requireCsrf($req['auth']);
             Auth::requireRoles($auth, ['superadmin', 'secretary']);
-            $stmt = Db::query($pdo, 'UPDATE class_levels SET is_active = 0 WHERE id = ?', [$params[0]]);
-            if ($stmt->rowCount() === 0) {
-                throw new ApiError(404, 'Tingkatan tidak ditemukan.');
-            }
+            Db::transaction($pdo, static function (PDO $db) use ($auth, $params): void {
+                ChangeLog::track($db, 'class_levels', ['id' => $params[0]]);
+                $stmt = Db::query($db, 'UPDATE class_levels SET is_active = 0 WHERE id = ?', [$params[0]]);
+                if ($stmt->rowCount() === 0) {
+                    throw new ApiError(404, 'Tingkatan tidak ditemukan.');
+                }
+                Helpers::audit($db, $auth, 'delete', 'class_level', $params[0]);
+            });
             return ['status' => 204];
         }];
 
@@ -931,14 +879,16 @@ final class StudentRoutes
                 if ($current === null) {
                     throw new ApiError(404, 'Tingkatan tidak ditemukan.');
                 }
+                ChangeLog::track($db, 'class_levels', ['id' => $id]);
                 Db::query($db, 'UPDATE class_levels SET name = ?, sort_order = ? WHERE id = ?', [$name, $sortOrder, $id]);
                 if ($current['name'] !== $name) {
                     $changed = Db::fetchAll(
                         $db,
                         "SELECT id, class_level, class_section, room FROM students
-                         WHERE gender = ? AND class_level = ? AND status = 'santri' FOR UPDATE",
+                         WHERE gender = ? AND class_level = ? AND status = 'santri' AND archived_at IS NULL FOR UPDATE",
                         [$current['gender'], $current['name']]
                     );
+                    ChangeLog::track($db, 'students', ['id' => array_column($changed, 'id')]);
                     foreach ($changed as $st) {
                         Db::query(
                             $db,
@@ -958,6 +908,7 @@ final class StudentRoutes
                         );
                     }
                 }
+                Helpers::audit($db, $auth, 'update', 'class_level', $id);
                 $updated = Db::fetchOne($db, 'SELECT * FROM class_levels WHERE id = ?', [$id]);
                 return Helpers::normalizeClassLevel($updated);
             });
@@ -986,6 +937,7 @@ final class StudentRoutes
             $id = Uuid::v4();
 
             $room = Db::transaction($pdo, static function (PDO $db) use ($auth, $id, $gender, $name): array {
+                ChangeLog::track($db, 'rooms', ['gender' => $gender, 'name' => $name]);
                 Db::query(
                     $db,
                     'INSERT INTO rooms(id, gender, name, created_by, is_active)
@@ -1004,10 +956,14 @@ final class StudentRoutes
         $routes[] = ['DELETE', '#^/api/rooms/([^/]+)$#', static function (array $req, array $params) use ($pdo): array {
             $auth = Auth::requireCsrf($req['auth']);
             Auth::requireRoles($auth, ['superadmin', 'secretary']);
-            $stmt = Db::query($pdo, 'DELETE FROM rooms WHERE id = ?', [$params[0]]);
-            if ($stmt->rowCount() === 0) {
-                throw new ApiError(404, 'Kamar tidak ditemukan.');
-            }
+            Db::transaction($pdo, static function (PDO $db) use ($auth, $params): void {
+                ChangeLog::track($db, 'rooms', ['id' => $params[0]]);
+                $stmt = Db::query($db, 'DELETE FROM rooms WHERE id = ?', [$params[0]]);
+                if ($stmt->rowCount() === 0) {
+                    throw new ApiError(404, 'Kamar tidak ditemukan.');
+                }
+                Helpers::audit($db, $auth, 'delete', 'room', $params[0]);
+            });
             return ['status' => 204];
         }];
 
@@ -1022,14 +978,16 @@ final class StudentRoutes
                 if ($current === null) {
                     throw new ApiError(404, 'Kamar tidak ditemukan.');
                 }
+                ChangeLog::track($db, 'rooms', ['id' => $id]);
                 Db::query($db, 'UPDATE rooms SET name = ? WHERE id = ?', [$name, $id]);
                 if ($current['name'] !== $name) {
                     $changed = Db::fetchAll(
                         $db,
                         "SELECT id, class_level, class_section, room FROM students
-                         WHERE gender = ? AND room = ? AND status = 'santri' FOR UPDATE",
+                         WHERE gender = ? AND room = ? AND status = 'santri' AND archived_at IS NULL FOR UPDATE",
                         [$current['gender'], $current['name']]
                     );
+                    ChangeLog::track($db, 'students', ['id' => array_column($changed, 'id')]);
                     foreach ($changed as $st) {
                         Db::query(
                             $db,
@@ -1049,6 +1007,7 @@ final class StudentRoutes
                         );
                     }
                 }
+                Helpers::audit($db, $auth, 'update', 'room', $id);
                 $updated = Db::fetchOne($db, 'SELECT * FROM rooms WHERE id = ?', [$id]);
                 return Helpers::normalizeRoom($updated);
             });

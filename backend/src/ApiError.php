@@ -8,9 +8,13 @@ final class ApiError extends \RuntimeException
 {
     public int $status;
 
-    public function __construct(int $status, string $message)
+    /** @var array<string, mixed> data tambahan yang ikut dikirim di samping pesan galat */
+    public array $details;
+
+    public function __construct(int $status, string $message, array $details = [])
     {
         parent::__construct($message);
         $this->status = $status;
+        $this->details = $details;
     }
 }

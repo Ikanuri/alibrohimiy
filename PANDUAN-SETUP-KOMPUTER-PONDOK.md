@@ -170,4 +170,6 @@ Jika `backend/.env` diubah, hentikan server dengan `Ctrl+C`, lalu jalankan kemba
   mysqldump -u root alibrohimiy > backup-alibrohimiy.sql
   ```
 
+  Salin juga folder `backend/storage/uploads`, karena foto santri, latar kartu, dan kop surat disimpan di sana.
+
 - Untuk akses dari luar jaringan pondok atau penggunaan produksi terbuka, gunakan HTTPS, kata sandi database khusus (bukan `root` kosong), serta `COOKIE_SECURE=true` di `.env`.

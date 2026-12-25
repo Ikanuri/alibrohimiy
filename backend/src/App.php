@@ -6,8 +6,10 @@ namespace App;
 
 use App\Routes\AdminRoutes;
 use App\Routes\AuthRoutes;
+use App\Routes\DocumentRoutes;
 use App\Routes\EducationRoutes;
 use App\Routes\FinanceRoutes;
+use App\Routes\KoordaRoutes;
 use App\Routes\StudentRoutes;
 use PDOException;
 
@@ -35,7 +37,7 @@ final class App
 
             if ($method === 'GET' && $uriPath === '/health') {
                 Db::query($pdo, 'SELECT 1');
-                self::sendJson(200, ['status' => 'ok']);
+                self::sendJson(200, ['status' => 'ok', 'version' => self::version()]);
                 return;
             }
 
@@ -55,6 +57,8 @@ final class App
             StudentRoutes::register($routes, $pdo);
             EducationRoutes::register($routes, $pdo);
             FinanceRoutes::register($routes, $pdo);
+            KoordaRoutes::register($routes, $pdo);
+            DocumentRoutes::register($routes, $pdo);
 
             $req = [
                 'method' => $method,
@@ -92,7 +96,7 @@ final class App
 
             throw new ApiError(404, 'Endpoint tidak ditemukan.');
         } catch (ApiError $e) {
-            self::sendJson($e->status, ['error' => $e->getMessage()]);
+            self::sendJson($e->status, ['error' => $e->getMessage()] + $e->details);
         } catch (PDOException $e) {
             $mysqlCode = (int) ($e->errorInfo[1] ?? 0);
             if ($mysqlCode === 1062) {
@@ -160,6 +164,13 @@ final class App
         return $decoded;
     }
 
+    /** Nomor versi aplikasi (SemVer) dari berkas VERSION di akar proyek. */
+    public static function version(): string
+    {
+        $file = dirname(__DIR__, 2) . '/VERSION';
+        return is_file($file) ? trim((string) file_get_contents($file)) : '';
+    }
+
     private static function sendJson(int $status, mixed $payload): void
     {
         http_response_code($status);
@@ -176,6 +187,7 @@ final class App
             '/' => [$frontendRoot . '/index.html', 'text/html; charset=utf-8'],
             '/index.html' => [$frontendRoot . '/index.html', 'text/html; charset=utf-8'],
             '/app.js' => [$frontendRoot . '/app.js', 'application/javascript; charset=utf-8'],
+            '/features.js' => [$frontendRoot . '/features.js', 'application/javascript; charset=utf-8'],
             '/style.css' => [$frontendRoot . '/style.css', 'text/css; charset=utf-8'],
             '/pondok-logo.jpg' => [$publicRoot . '/pondok-logo.jpg', 'image/jpeg'],
             '/js/xlsx.full.min.js' => [$publicRoot . '/js/xlsx.full.min.js', 'application/javascript; charset=utf-8'],

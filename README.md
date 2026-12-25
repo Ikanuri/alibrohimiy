@@ -35,3 +35,7 @@ di baris paling bawah (jika aplikasi tersimpan di D:\) sesuaikan dengan direktor
 3. pastikan Laragon di startup app di task manager aktif
 
 penjelasan lebih detail, baca PANDUAN-SETUP-KOMPUTER-PONDOK.md
+
+## Versi
+
+Nomor versi ada di [VERSION](VERSION). Lihat [CHANGELOG.md](CHANGELOG.md) untuk rincian perubahan.

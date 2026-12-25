@@ -6,9 +6,11 @@ namespace App\Routes;
 
 use App\ApiError;
 use App\Auth;
+use App\ChangeLog;
 use App\Db;
 use App\Domain;
 use App\Helpers;
+use App\Reverter;
 use App\Uuid;
 use PDO;
 
@@ -42,6 +44,7 @@ final class AdminRoutes
             $id = Uuid::v4();
 
             $user = Db::transaction($pdo, static function (PDO $db) use ($auth, $id, $email, $displayName, $passwordHash, $role): array {
+                ChangeLog::track($db, 'app_users', ['id' => $id]);
                 Db::query(
                     $db,
                     'INSERT INTO app_users(id, email, display_name, password_hash, role)
@@ -111,12 +114,13 @@ final class AdminRoutes
                             throw new ApiError(400, 'Setidaknya satu super admin aktif harus dipertahankan.');
                         }
                     }
+                    ChangeLog::track($db, 'app_users', ['id' => $id]);
+                    Db::query($db, 'DELETE FROM app_users WHERE id = ?', [$id]);
                     Helpers::audit($db, $auth, 'delete', 'app_user', $id, [
                         'email' => $target['email'],
                         'displayName' => $target['display_name'],
                         'role' => $target['role'],
                     ]);
-                    Db::query($db, 'DELETE FROM app_users WHERE id = ?', [$id]);
                 });
             });
 
@@ -162,6 +166,7 @@ final class AdminRoutes
                         }
                     }
 
+                    ChangeLog::track($db, 'app_users', ['id' => $id]);
                     Db::query(
                         $db,
                         'UPDATE app_users SET display_name = ?, role = ?, is_active = ?, updated_at = NOW(3) WHERE id = ?',
@@ -187,133 +192,91 @@ final class AdminRoutes
             Auth::requireRoles($req['auth'], ['superadmin']);
             $query = $req['query'];
             $limit = min(200, max(1, (int) ($query['limit'] ?? 50)));
-            $before = isset($query['before']) && $query['before'] !== ''
-                ? Domain::cleanText((string) $query['before'], 40, 'ID audit')
-                : null;
-
-            if ($before !== null) {
-                $rows = Db::fetchAll(
-                    $pdo,
-                    'SELECT a.*, u.display_name AS actor_name, u.email AS actor_email
-                     FROM audit_log a LEFT JOIN app_users u ON u.id = a.actor_id
-                     WHERE a.id < ?
-                     ORDER BY a.id DESC LIMIT ?',
-                    [(int) $before, $limit]
-                );
-            } else {
-                $rows = Db::fetchAll(
-                    $pdo,
-                    'SELECT a.*, u.display_name AS actor_name, u.email AS actor_email
-                     FROM audit_log a LEFT JOIN app_users u ON u.id = a.actor_id
-                     ORDER BY a.id DESC LIMIT ?',
-                    [$limit]
-                );
+            $conditions = [];
+            $values = [];
+            if (isset($query['before']) && $query['before'] !== '') {
+                $conditions[] = 'a.id < ?';
+                $values[] = (int) Domain::cleanText((string) $query['before'], 40, 'ID audit');
             }
-
+            $search = Domain::cleanText((string) ($query['q'] ?? ''), 100, 'Pencarian');
+            if ($search !== null) {
+                $conditions[] = "(s.name LIKE CONCAT('%', ?, '%') OR s.nis = ? OR u.display_name LIKE CONCAT('%', ?, '%'))";
+                array_push($values, $search, $search, $search);
+            }
+            $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
+            // Perubahan yang sangat besar (misalnya naik kelas massal) hanya dihitung, tidak dikirim lengkap.
+            $rows = Db::fetchAll(
+                $pdo,
+                "SELECT a.id, a.actor_id, a.action, a.entity_type, a.entity_id, a.metadata, a.created_at,
+                   a.batch_id, a.reverted_by, u.display_name AS actor_name, u.email AS actor_email,
+                   s.name AS student_name, s.nis AS student_nis,
+                   IF(CHAR_LENGTH(a.changes) <= 60000, a.changes, NULL) AS changes,
+                   JSON_LENGTH(a.changes) AS change_count,
+                   IF(a.batch_id IS NULL, 0, (
+                     SELECT COUNT(*) FROM audit_log b WHERE b.batch_id = a.batch_id AND b.reverted_by IS NULL
+                   )) AS batch_count
+                 FROM audit_log a
+                 LEFT JOIN app_users u ON u.id = a.actor_id
+                 LEFT JOIN students s ON a.entity_type = 'student' AND s.id = a.entity_id
+                 {$where}
+                 ORDER BY a.id DESC LIMIT ?",
+                [...$values, $limit]
+            );
             return [
                 'status' => 200,
                 'json' => ['events' => array_map([Helpers::class, 'normalizeAuditEvent'], $rows)],
             ];
         }];
 
-        $routes[] = ['POST', '#^/api/admin/audit/(\\d+)/revert$#', static function (array $req, array $params) use ($pdo): array {
+        $routes[] = ['POST', '#^/api/admin/audit/(\d+)/revert$#', static function (array $req, array $params) use ($pdo): array {
             $auth = Auth::requireCsrf($req['auth']);
             Auth::requireRoles($auth, ['superadmin']);
-            $eventId = (int) $params[0];
+            $decisions = $req['body']['decisions'] ?? [];
+            if (!is_array($decisions)) {
+                throw new ApiError(400, 'Keputusan pembatalan tidak valid.');
+            }
+            $result = Reverter::revert(
+                $pdo,
+                $auth,
+                (int) $params[0],
+                ($req['body']['batch'] ?? false) === true,
+                $decisions,
+                ($req['body']['acknowledge'] ?? false) === true
+            );
+            return ['status' => 200, 'json' => ['message' => 'Perubahan berhasil dibatalkan.'] + $result];
+        }];
 
-            Db::transaction($pdo, static function (PDO $db) use ($auth, $eventId): void {
-                $event = Db::fetchOne($db, 'SELECT * FROM audit_log WHERE id = ? FOR UPDATE', [$eventId]);
-                if ($event === null) {
-                    throw new ApiError(404, 'Catatan audit tidak ditemukan.');
-                }
-                $metadata = json_decode((string) $event['metadata'], true);
-                if ($event['action'] !== 'update' || !is_array($metadata) || ($metadata['reversible'] ?? false) !== true
-                    || !array_key_exists('before', $metadata) || !array_key_exists('after', $metadata)) {
-                    throw new ApiError(400, 'Perubahan ini tidak memiliki data yang cukup untuk dibatalkan.');
-                }
-                $alreadyReverted = Db::fetchOne(
+        $routes[] = ['GET', '#^/api/admin/archived-students$#', static function (array $req) use ($pdo): array {
+            Auth::requireRoles($req['auth'], ['superadmin']);
+            $rows = Db::fetchAll(
+                $pdo,
+                'SELECT s.id, s.nis, s.name, s.status, s.archived_at, u.display_name AS archived_by_name
+                 FROM students s LEFT JOIN app_users u ON u.id = s.archived_by
+                 WHERE s.archived_at IS NOT NULL ORDER BY s.archived_at DESC LIMIT 500'
+            );
+            return ['status' => 200, 'json' => ['students' => array_map(
+                static fn (array $r): array => Helpers::normalizeTimestampFields($r, ['archived_at']),
+                $rows
+            )]];
+        }];
+
+        $routes[] = ['POST', '#^/api/admin/archived-students/([^/]+)/restore$#', static function (array $req, array $params) use ($pdo): array {
+            $auth = Auth::requireCsrf($req['auth']);
+            Auth::requireRoles($auth, ['superadmin']);
+            Db::transaction($pdo, static function (PDO $db) use ($auth, $params): void {
+                ChangeLog::track($db, 'students', ['id' => $params[0]]);
+                $updated = Db::query(
                     $db,
-                    "SELECT id FROM audit_log WHERE action = 'revert' AND JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.revertsEventId')) = ? LIMIT 1",
-                    [(string) $eventId]
+                    'UPDATE students SET archived_at = NULL, archived_by = NULL, updated_by = ?, updated_at = NOW(3)
+                     WHERE id = ? AND archived_at IS NOT NULL',
+                    [$auth['user']['id'], $params[0]]
                 );
-                if ($alreadyReverted !== null) {
-                    throw new ApiError(409, 'Perubahan audit ini sudah pernah dibatalkan.');
+                if ($updated->rowCount() === 0) {
+                    throw new ApiError(404, 'Data arsip tidak ditemukan.');
                 }
-                $laterChange = Db::fetchOne(
-                    $db,
-                    "SELECT id FROM audit_log
-                     WHERE id > ? AND entity_type = ? AND entity_id <=> ? AND action IN ('update', 'revert', 'delete')
-                     LIMIT 1",
-                    [$eventId, $event['entity_type'], $event['entity_id']]
-                );
-                if ($laterChange !== null) {
-                    throw new ApiError(409, 'Ada perubahan lebih baru pada data ini. Batalkan hanya perubahan terbaru secara berurutan.');
-                }
-
-                $entityConfig = [
-                    'exam' => ['table' => 'exams', 'columns' => ['name', 'exam_type', 'category', 'exam_date', 'subject_name']],
-                    'fee_type' => ['table' => 'fee_types', 'columns' => ['name', 'amount', 'due_date', 'note', 'sibling_discount_percent', 'sibling_discount_eligible', 'is_active']],
-                    'exam_score' => ['table' => 'exam_scores', 'columns' => ['score', 'updated_by', 'student_nis_snapshot', 'student_name_snapshot', 'class_level_snapshot', 'class_section_snapshot']],
-                    'fan_weights' => ['table' => 'fan_weights', 'columns' => ['academic_year', 'class_level', 'core_percent', 'non_core_percent', 'updated_by']],
-                ];
-                $entity = (string) $event['entity_type'];
-                if (!isset($entityConfig[$entity])) {
-                    throw new ApiError(400, 'Jenis perubahan ini belum didukung untuk pembatalan.');
-                }
-                $table = $entityConfig[$entity]['table'];
-                $columns = $entityConfig[$entity]['columns'];
-                $before = $metadata['before'];
-                $after = $metadata['after'];
-                if (($before !== null && !is_array($before)) || !is_array($after)
-                    || array_diff(array_keys($after), $columns) !== []
-                    || ($before !== null && array_diff(array_keys($before), $columns) !== [])) {
-                    throw new ApiError(400, 'Data pembatalan audit tidak valid.');
-                }
-
-                $current = Db::fetchOne($db, "SELECT * FROM {$table} WHERE id = ? FOR UPDATE", [$event['entity_id']]);
-                if ($current === null || count(array_intersect(array_keys($after), $columns)) !== count($columns)) {
-                    throw new ApiError(409, 'Data yang pernah diubah sudah tidak tersedia atau format audit tidak lengkap.');
-                }
-                foreach ($columns as $column) {
-                    if (!array_key_exists($column, $after) || $current[$column] !== $after[$column]) {
-                        throw new ApiError(409, 'Data sudah berubah setelah catatan ini dibuat. Muat ulang audit sebelum mencoba lagi.');
-                    }
-                }
-
-                if ($before === null) {
-                    Db::query($db, "DELETE FROM {$table} WHERE id = ?", [$event['entity_id']]);
-                } else {
-                    foreach ($columns as $column) {
-                        if (!array_key_exists($column, $before)) {
-                            throw new ApiError(400, 'Data awal pembatalan audit tidak lengkap.');
-                        }
-                    }
-                    $restoreColumns = match ($entity) {
-                        'exam_score' => ['score', 'updated_by', 'student_nis_snapshot', 'student_name_snapshot', 'class_level_snapshot', 'class_section_snapshot'],
-                        'exam' => ['exam_type', 'category', 'exam_date', 'subject_name'],
-                        default => $columns,
-                    };
-                    $assignments = implode(', ', array_map(static fn (string $column): string => "{$column} = ?", $restoreColumns));
-                    if ($entity === 'exam') {
-                        $assignments .= ', name = ?';
-                        $values = array_map(static fn (string $column): mixed => $before[$column], $restoreColumns);
-                        $values[] = $before['name'];
-                    } else {
-                        $values = array_map(static fn (string $column): mixed => $before[$column], $restoreColumns);
-                    }
-                    if (in_array('updated_at', $columns, true)) {
-                        $assignments .= ', updated_at = NOW(3)';
-                    }
-                    Db::query($db, "UPDATE {$table} SET {$assignments} WHERE id = ?", [...$values, $event['entity_id']]);
-                }
-
-                Helpers::audit($db, $auth, 'revert', $entity, $event['entity_id'], [
-                    'revertsEventId' => $eventId,
-                    'revertsAction' => $event['action'],
-                ]);
+                Helpers::audit($db, $auth, 'restore', 'student', $params[0]);
             });
-
-            return ['status' => 200, 'json' => ['message' => 'Perubahan audit berhasil dibatalkan.']];
+            return ['status' => 204];
         }];
     }
 }

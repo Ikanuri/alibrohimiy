@@ -1,6 +1,7 @@
 .env
 vendor/
 storage/cache/
+storage/uploads/
 *.log
 *.sql.gz
 *.dump

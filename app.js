@@ -119,8 +119,8 @@ let addressOptions = { province: [], regency: [], district: [], village: [] };
 let addressRequestTokens = { province: 0, regency: 0, district: 0, village: 0 };
 
 const ALLOWED_PAGES = {
-  superadmin: ['dashboard', 'students', 'education', 'finance', 'alumni', 'admin'],
-  secretary: ['dashboard', 'students', 'alumni'],
+  superadmin: ['dashboard', 'students', 'education', 'finance', 'alumni', 'documents', 'admin'],
+  secretary: ['dashboard', 'students', 'alumni', 'documents'],
   education: ['dashboard', 'education'],
   finance: ['dashboard', 'finance'],
   alumni: ['dashboard', 'alumni']
@@ -161,7 +161,7 @@ async function financeApi(path, { method = 'GET', body } = {}) {
         render();
       }
     }
-    throw new Error(payload.error || `Permintaan gagal (${response.status}).`);
+    throw Object.assign(new Error(payload.error || `Permintaan gagal (${response.status}).`), { status: response.status, details: payload });
   }
   return payload;
 }
@@ -250,6 +250,7 @@ function clearAppSession() {
   commentClassFilter = '';
   placementGender = 'male';
   appDataError = '';
+  resetFeatureState();
   if (activeQrObjectUrl) {
     URL.revokeObjectURL(activeQrObjectUrl);
     activeQrObjectUrl = '';
@@ -342,7 +343,19 @@ function mapApiStudent(row) {
     classSection: row.class_section,
     room: row.room,
     departureDate: apiDate(row.departure_date),
+    departureIsEstimate: Boolean(row.departure_is_estimate),
     alumniContact: row.alumni_contact || '',
+    currentProvinceCode: row.current_province_code || '',
+    currentProvince: formatIndonesianAddressName(row.current_province),
+    currentRegencyCode: row.current_regency_code || '',
+    currentRegency: formatIndonesianAddressName(row.current_regency),
+    currentDistrictCode: row.current_district_code || '',
+    currentDistrict: formatIndonesianAddressName(row.current_district),
+    currentVillageCode: row.current_village_code || '',
+    currentVillage: formatIndonesianAddressName(row.current_village),
+    currentAddress: row.current_address || '',
+    hasPhoto: Boolean(row.has_photo),
+    photoVersion: row.photo_version || '',
     isDeceased: Boolean(row.is_deceased),
     familyCardStatus: row.family_card_status || 'pending',
     familyCardVerifiedAt: apiTimestamp(row.family_card_verified_at),
@@ -429,6 +442,7 @@ async function loadAppData() {
     }
 
     students = loadedStudents;
+    koordaData = null;
     exams = loadedExams;
     educationWeights = loadedWeights;
     comments = loadedComments;
@@ -1033,6 +1047,7 @@ function render() {
     education: renderEducation,
     finance: renderFinance,
     alumni: renderAlumni,
+    documents: renderDocuments,
     admin: renderAdmin
   };
   pageContent.innerHTML = (renderers[activePage] || renderDashboard)();
@@ -1041,6 +1056,7 @@ function render() {
     pageContent.insertAdjacentHTML('afterbegin', `<div class="role-note address-warning" role="alert">${escapeHtml(appDataError)} <button class="table-action" type="button" data-app-data-retry>Coba muat ulang</button></div>`);
   }
   bindPageActions();
+  afterRenderDocuments();
 }
 
 function renderLoginPage() {
@@ -1304,8 +1320,14 @@ const EXPORT_COLUMNS = [
   { key: 'classSection',  header: 'Rombongan' },
   { key: 'room',          header: 'Kamar' },
   { key: 'departureDate', header: 'Tgl Boyong',        date: true },
+  { key: 'departureIsEstimate', header: 'Tgl Boyong Perkiraan' },
   { key: 'alumniContact', header: 'Kontak Alumni' },
   { key: 'isDeceased',    header: 'Sudah Wafat' },
+  { key: 'currentAddress',  header: 'Alamat Sekarang' },
+  { key: 'currentVillage',  header: 'Desa Sekarang' },
+  { key: 'currentDistrict', header: 'Kecamatan Sekarang' },
+  { key: 'currentRegency',  header: 'Kabupaten Sekarang' },
+  { key: 'currentProvince', header: 'Provinsi Sekarang' },
 ];
 
 function buildExcelBlob(list) {
@@ -1315,6 +1337,7 @@ function buildExcelBlob(list) {
       const val = s[c.key];
       if (c.date) return formatDisplayDate(String(val || ''));
       if (c.key === 'gender') return val === 'male' ? 'Putra' : val === 'female' ? 'Putri' : '';
+      if (c.key === 'departureIsEstimate') return val === true ? 'Ya' : '';
       if (c.key === 'isDeceased') return val === true ? 'Wafat' : 'Belum';
       if (typeof val === 'boolean') return String(val);
       return val ?? '';
@@ -1416,46 +1439,6 @@ async function downloadImportTemplate() {
   }
 }
 
-async function importStudentsExcel(file) {
-  if (!file) return;
-  const modal = document.getElementById('import-result-modal');
-  const body = document.getElementById('import-result-body');
-  if (!modal || !body) return;
-  body.innerHTML = '<p class="secondary-text">Sedang memproses file...</p>';
-  modal.showModal();
-  try {
-    const formData = new FormData();
-    formData.append('file', file);
-    const response = await fetch('/api/students/import', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'X-CSRF-Token': financeCsrfToken },
-      body: formData
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || `Gagal import (${response.status}).`);
-    const { successCount, errorCount, results } = payload;
-    if (!Array.isArray(results)) {
-      throw new Error(payload.error || payload.message || 'Respons server tidak berisi daftar hasil impor. Periksa apakah backend PHP yang terbaru sudah berjalan, lalu coba lagi.');
-    }
-    const rows = results.map(r => {
-      if (r.status === 'ok') {
-        return `<tr><td>${r.row}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.nis)}</td><td><span class="status-pill status-active">Berhasil</span></td><td>—</td></tr>`;
-      }
-      return `<tr><td>${r.row}</td><td>${escapeHtml(r.name)}</td><td>—</td><td><span class="status-pill status-inactive">Gagal</span></td><td>${escapeHtml(r.message)}</td></tr>`;
-    }).join('');
-    body.innerHTML = `
-      <p><strong>${successCount}</strong> data berhasil ditambahkan, <strong>${errorCount}</strong> baris gagal.</p>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Baris</th><th>Nama</th><th>No. Induk</th><th>Status</th><th>Keterangan</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table></div>`;
-    if (successCount > 0) await loadAppData();
-  } catch (err) {
-    body.innerHTML = `<p class="address-warning">${escapeHtml(err.message)}</p>`;
-  }
-}
-
 // ─── Alumni Import/Export ────────────────────────────────────────────────────
 
 async function downloadAlumniImportTemplate() {
@@ -1487,46 +1470,6 @@ async function downloadAlumniImportTemplate() {
   }
 }
 
-async function importAlumniExcel(file) {
-  if (!file) return;
-  const modal = document.getElementById('import-result-modal');
-  const body = document.getElementById('import-result-body');
-  if (!modal || !body) return;
-  body.innerHTML = '<p class="secondary-text">Sedang memproses file...</p>';
-  modal.showModal();
-  try {
-    const formData = new FormData();
-    formData.append('file', file);
-    const response = await fetch('/api/students/import', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'X-CSRF-Token': financeCsrfToken },
-      body: formData
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || `Gagal import (${response.status}).`);
-    const { successCount, errorCount, results } = payload;
-    if (!Array.isArray(results)) {
-      throw new Error(payload.error || payload.message || 'Respons server tidak berisi daftar hasil impor. Periksa apakah backend PHP yang terbaru sudah berjalan, lalu coba lagi.');
-    }
-    const rows = results.map(r => {
-      if (r.status === 'ok') {
-        return `<tr><td>${r.row}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.nis)}</td><td><span class="status-pill status-active">Berhasil</span></td><td>—</td></tr>`;
-      }
-      return `<tr><td>${r.row}</td><td>${escapeHtml(r.name)}</td><td>—</td><td><span class="status-pill status-inactive">Gagal</span></td><td>${escapeHtml(r.message)}</td></tr>`;
-    }).join('');
-    body.innerHTML = `
-      <p><strong>${successCount}</strong> data berhasil ditambahkan, <strong>${errorCount}</strong> baris gagal.</p>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Baris</th><th>Nama</th><th>No. Induk</th><th>Status</th><th>Keterangan</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table></div>`;
-    if (successCount > 0) await loadAppData();
-  } catch (err) {
-    body.innerHTML = `<p class="address-warning">${escapeHtml(err.message)}</p>`;
-  }
-}
-
 // ───────────────────────────────────────────────────────────────────────────
 
 function studentTable(list, options = {}) {
@@ -1542,7 +1485,7 @@ function studentTable(list, options = {}) {
     const address = [student.village, student.district, student.regency].filter(Boolean).join(', ');
     const subInfo = [
       address || 'Alamat belum diisi',
-      student.status === 'alumni' && student.departureDate ? `Boyong ${formatDisplayDate(student.departureDate)}` : ''
+      student.status === 'alumni' && student.departureDate ? `Boyong ${formatDisplayDate(student.departureDate)}${student.departureIsEstimate ? ' (perkiraan)' : ''}` : ''
     ].filter(Boolean).join(' · ');
     return `<tr>
       <td><span class="student-name">${escapeHtml(student.name)}</span><span class="secondary-text">${escapeHtml(subInfo)}</span></td>
@@ -2530,6 +2473,7 @@ function visibleAlumni(query = '') {
   const normalizedQuery = query.trim().toLocaleLowerCase('id');
   const base = students.filter(student => {
     if (student.status !== 'alumni') return false;
+    if (!koordaMatches(student, alumniFilterKoorda)) return false;
     if (alumniFilterDeceased === 'alive' && student.isDeceased) return false;
     if (alumniFilterDeceased === 'deceased' && !student.isDeceased) return false;
     if (alumniFilterGender !== 'all' && student.gender !== alumniFilterGender) return false;
@@ -2537,7 +2481,7 @@ function visibleAlumni(query = '') {
     if (alumniFilterDistrict && student.district !== alumniFilterDistrict) return false;
     if (alumniFilterVillage && student.village !== alumniFilterVillage) return false;
     if (!normalizedQuery) return true;
-    return [student.name, student.nis, student.alumniContact, student.hamlet, student.village, student.district, student.regency]
+    return [student.name, student.nis, student.alumniContact, student.hamlet, student.village, student.district, student.regency, student.currentVillage, student.currentDistrict, student.currentRegency]
       .some(value => String(value || '').toLocaleLowerCase('id').includes(normalizedQuery));
   });
   const direction = alumniSortDirection === 'desc' ? -1 : 1;
@@ -2555,9 +2499,11 @@ function alumniTable(list) {
     const action = editable
       ? `<button class="table-action" type="button" data-edit-student="${escapeHtml(student.id)}">Buka</button>`
       : '<span class="secondary-text">Lihat saja</span>';
+    const currentPlace = [student.currentVillage, student.currentDistrict, student.currentRegency].filter(Boolean).join(', ');
     const metaItems = [
+      currentPlace ? `Sekarang di ${escapeHtml(currentPlace)}` : '',
       student.alumniContact ? escapeHtml(student.alumniContact) : '',
-      student.departureDate ? `Boyong ${formatDisplayDate(student.departureDate)}` : ''
+      student.departureDate ? `Boyong ${formatDisplayDate(student.departureDate)}${student.departureIsEstimate ? ' (perkiraan)' : ''}` : ''
     ].filter(Boolean).join(' · ');
     return `<tr>
       <td>
@@ -2579,6 +2525,10 @@ function alumniTable(list) {
 }
 
 function renderAlumni() {
+  if (canManageKoorda() && alumniTab === 'koorda') {
+    return `${pageHeading('ALUMNI', 'Daftar koorda', 'Bagi alumni ke koorda menurut wilayah. Pembagian bisa diubah kapan saja.')}${alumniTabs()}${renderKoordaPage()}`;
+  }
+  if (canManageKoorda() && !koordaData && !koordaError) loadKoorda();
   const allAlumni = students.filter(s => s.status === 'alumni');
   const visible = visibleAlumni(alumniSearchQuery);
 
@@ -2612,6 +2562,7 @@ function renderAlumni() {
       </div>
       <div class="page-actions-right">${addButton}</div>
     </div>
+    ${alumniTabs()}
     <section class="panel">
       <div class="table-tools alumni-table-tools">
         <label class="search-box search-box-wide">
@@ -2641,6 +2592,7 @@ function renderAlumni() {
         <label class="sort-control"><span>Kabupaten</span><select id="alumni-filter-regency">${regencyOptions}</select></label>
         <label class="sort-control" ${!alumniFilterRegency ? 'hidden' : ''}><span>Kecamatan</span><select id="alumni-filter-district">${districtOptions}</select></label>
         <label class="sort-control" ${!alumniFilterDistrict ? 'hidden' : ''}><span>Desa</span><select id="alumni-filter-village">${villageOptions}</select></label>
+        ${koordaFilterControl()}
       </div>
       <div id="alumni-table-region">${visible.length ? alumniTable(visible) : emptyState(allAlumni.length ? 'Tidak ada hasil' : 'Belum ada alumni', allAlumni.length ? 'Coba kata pencarian atau filter lain.' : 'Tambahkan data alumni lama yang belum pernah tercatat, atau ubah status santri melalui sekretariat.', '◎')}</div>
       ${exportButton ? `<div class="table-footer-actions">${exportButton}</div>` : ''}
@@ -2684,18 +2636,6 @@ function renderAdmin() {
       </td>
     </tr>`;
   }).join('');
-  const auditRows = adminAuditEvents.map(event => {
-    const canRevert = event.action === 'update' && event.metadata?.reversible === true;
-    return `<tr>
-      <td>${escapeHtml(new Date(event.created_at).toLocaleString('id-ID'))}</td>
-      <td><span class="student-name">${escapeHtml(event.actor_name || 'Sistem')}</span><span class="secondary-text">${escapeHtml(event.actor_email || '')}</span></td>
-      <td>${escapeHtml(event.action)}</td>
-      <td>${escapeHtml(event.entity_type)}${event.entity_id ? `<span class="secondary-text">${escapeHtml(event.entity_id)}</span>` : ''}</td>
-      <td class="audit-meta">${escapeHtml(formatAuditMetadata(event.metadata))}</td>
-      <td>${canRevert ? `<button class="table-action table-action-danger" type="button" data-audit-revert="${event.id}">Batalkan</button>` : '—'}</td>
-    </tr>`;
-  }).join('');
-  
   return `
     ${pageHeading('SUPER ADMIN', 'Akun admin & audit', 'Kelola akun petugas per peran dan pantau catatan aktivitas sistem.',
       '<button class="button button-quiet button-small" type="button" data-admin-refresh>Muat ulang</button>')}
@@ -2716,11 +2656,7 @@ function renderAdmin() {
       <div class="panel-header"><div><h2>Daftar akun admin</h2><p>${adminUsers.length} akun terdaftar.</p></div></div>
       ${adminUsers.length ? `<div class="table-wrap"><table><thead><tr><th>Petugas</th><th>Peran</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${userRows}</tbody></table></div>` : emptyState('Belum ada akun admin', 'Muat ulang halaman atau tambahkan akun admin baru.', '⚙')}
     </section>
-    <section class="panel admin-panel-gap">
-      <div class="panel-header"><div><h2>Log audit aktivitas</h2><p>Menampilkan ${adminAuditEvents.length} catatan terbaru. Pembatalan tersedia untuk perubahan baru yang memiliki snapshot dan didukung sistem.</p></div></div>
-      ${adminAuditEvents.length ? `<div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Pelaku</th><th>Aksi</th><th>Entitas</th><th>Rincian</th><th>Pembatalan</th></tr></thead><tbody>${auditRows}</tbody></table></div>` : emptyState('Belum ada log audit', 'Aktivitas login dan perubahan data akan tercatat di sini.', '▤')}
-      ${adminAuditHasMore ? '<div class="panel-body"><button class="button button-quiet" type="button" data-audit-more>Muat lebih banyak</button></div>' : ''}
-    </section>`;
+    ${renderAuditPanel()}`;
 }
 
 function bindPageActions() {
@@ -2854,11 +2790,11 @@ function bindPageActions() {
   document.querySelectorAll('[data-add-alumni]').forEach(button => button.addEventListener('click', () => openStudentModal(null, true)));
   document.querySelectorAll('[data-export-students]').forEach(button => button.addEventListener('click', () => exportStudentsExcel()));
   document.querySelectorAll('[data-download-template]').forEach(button => button.addEventListener('click', () => downloadImportTemplate()));
-  document.querySelectorAll('[data-import-students]').forEach(input => input.addEventListener('change', () => { importStudentsExcel(input.files[0]); input.value = ''; }));
+  document.querySelectorAll('[data-import-students]').forEach(input => input.addEventListener('change', () => { importExcelFile(input.files[0]); input.value = ''; }));
   document.querySelectorAll('[data-close-import-modal]').forEach(button => button.addEventListener('click', () => document.getElementById('import-result-modal')?.close()));
   document.querySelectorAll('[data-export-alumni]').forEach(button => button.addEventListener('click', () => exportAlumniExcel()));
   document.querySelectorAll('[data-download-alumni-template]').forEach(button => button.addEventListener('click', () => downloadAlumniImportTemplate()));
-  document.querySelectorAll('[data-import-alumni]').forEach(input => input.addEventListener('change', () => { importAlumniExcel(input.files[0]); input.value = ''; }));
+  document.querySelectorAll('[data-import-alumni]').forEach(input => input.addEventListener('change', () => { importExcelFile(input.files[0]); input.value = ''; }));
   document.querySelectorAll('[data-go]').forEach(button => button.addEventListener('click', () => navigate(button.dataset.go)));
   bindStudentActions(pageContent);
   const studentGender = document.getElementById('student-gender');
@@ -3118,8 +3054,6 @@ function bindPageActions() {
   document.querySelectorAll('[data-admin-reset]').forEach(button => button.addEventListener('click', () => {
     openResetPasswordModal(button.dataset.adminReset);
   }));
-  document.querySelectorAll('[data-audit-more]').forEach(button => button.addEventListener('click', loadMoreAuditEvents));
-  document.querySelectorAll('[data-audit-revert]').forEach(button => button.addEventListener('click', () => revertAuditEvent(button.dataset.auditRevert)));
   const familyForm = document.getElementById('finance-family-form');
   if (familyForm) familyForm.addEventListener('submit', saveFinanceFamily);
   bindFamilyActions();
@@ -3400,6 +3334,7 @@ function openStudentModal(student = null, addAsAlumni = false) {
   updateAlumniFieldsVisibility();
   updateNisCorrectionField();
   updateStatusChangeField();
+  prepareStudentExtras(student);
   studentModal.showModal();
   populateAddressForm(student);
 }
@@ -3567,7 +3502,9 @@ async function saveStudent(event) {
     room: data.room.trim(),
     departureDate: status === 'alumni' ? data.departureDate : '',
     alumniContact: status === 'alumni' ? (data.alumniContact || '').trim() : '',
+    departureIsEstimate: status === 'alumni' && Boolean(data.departureDate) && document.getElementById('departure-is-estimate').checked,
     isDeceased: status === 'alumni' ? document.getElementById('student-deceased').checked : false,
+    ...(status === 'alumni' ? currentAddressValues() : {}),
     status
   };
   if (identityChanged) student.nisCorrectionReason = correctionReason;
@@ -3579,10 +3516,18 @@ async function saveStudent(event) {
   const submitButton = studentForm.querySelector('button[type="submit"]');
   submitButton.disabled = true;
   try {
-    const result = existing
-      ? await financeApi(`/students/${encodeURIComponent(existing.id)}`, { method: 'PUT', body: student })
-      : await financeApi('/students', { method: 'POST', body: student });
-    const savedStudent = mapApiStudent(result.student);
+    let result;
+    try {
+      result = existing
+        ? await financeApi(`/students/${encodeURIComponent(existing.id)}`, { method: 'PUT', body: student })
+        : await financeApi('/students', { method: 'POST', body: student });
+    } catch (error) {
+      if (!error.details?.possibleDuplicates) throw error;
+      if (!await askDuplicate(error.details.possibleDuplicates)) return;
+      result = await financeApi('/students', { method: 'POST', body: { ...student, confirmDuplicate: true } });
+    }
+    const savedStudent = await saveStudentPhoto(mapApiStudent(result.student));
+    koordaData = null;
     students = existing
       ? students.map(item => item.id === savedStudent.id ? savedStudent : item)
       : [savedStudent, ...students];
@@ -3745,10 +3690,12 @@ async function loadAdminData() {
   adminLoading = true;
   adminError = '';
   try {
-    const [usersResult, auditResult] = await Promise.all([
+    const [usersResult, auditResult, archiveResult] = await Promise.all([
       financeApi('/admin/users'),
-      financeApi('/admin/audit?limit=50')
+      financeApi(`/admin/audit?limit=50&q=${encodeURIComponent(auditSearchQuery)}`),
+      financeApi('/admin/archived-students')
     ]);
+    archivedStudents = archiveResult.students || [];
     adminUsers = usersResult.users || [];
     adminAuditEvents = auditResult.events || [];
     adminAuditHasMore = adminAuditEvents.length === 50;
@@ -3766,28 +3713,11 @@ async function loadMoreAuditEvents() {
   if (activeRole !== 'superadmin' || !adminAuditEvents.length) return;
   const lastId = adminAuditEvents[adminAuditEvents.length - 1].id;
   try {
-    const result = await financeApi(`/admin/audit?limit=50&before=${encodeURIComponent(lastId)}`);
+    const result = await financeApi(`/admin/audit?limit=50&q=${encodeURIComponent(auditSearchQuery)}&before=${encodeURIComponent(lastId)}`);
     const nextEvents = result.events || [];
     adminAuditEvents = [...adminAuditEvents, ...nextEvents];
     adminAuditHasMore = nextEvents.length === 50;
     render();
-  } catch (error) {
-    adminError = error.message;
-    render();
-  }
-}
-
-async function revertAuditEvent(eventId) {
-  if (activeRole !== 'superadmin') return;
-  const event = adminAuditEvents.find(item => String(item.id) === String(eventId));
-  if (!event || event.metadata?.reversible !== true) return;
-  if (!window.confirm(`Batalkan perubahan ${event.action} pada ${event.entity_type}? Data hanya dibatalkan jika belum berubah lagi setelah catatan ini.`)) return;
-  try {
-    await financeApi(`/admin/audit/${encodeURIComponent(eventId)}/revert`, { method: 'POST', body: {} });
-    adminUsersLoaded = false;
-    await loadAdminData();
-    if (adminError) throw new Error(adminError);
-    window.alert('Perubahan berhasil dibatalkan.');
   } catch (error) {
     adminError = error.message;
     render();
@@ -3844,7 +3774,7 @@ async function deleteStudentRecord(studentId) {
   const student = students.find(item => item.id === studentId);
   if (!student) return;
   const confirmed = window.confirm(
-    `Hapus data ${student.name} (NIS ${student.nis}) secara permanen? Data pendidikan (nilai, ujian, komentar, riwayat) dan keuangan (tagihan, pembayaran, tabungan) terkait juga akan dihapus. NIS ini dapat dipakai kembali untuk pendaftaran berikutnya. Tekan OK untuk Ya atau Batal untuk Tidak.`
+    `Hapus ${student.name} (NIS ${student.nis}) dari daftar? Datanya dipindahkan ke arsip beserta nilai, tagihan, dan tabungannya, dan dapat dipulihkan oleh super admin.`
   );
   if (!confirmed) return;
   try {
@@ -4138,7 +4068,7 @@ async function showChargePayments(chargeId) {
   try {
     const result = await financeApi(`/finance/charges/${encodeURIComponent(chargeId)}/payments`);
     const history = result.payments.map(payment =>
-      `${payment.receipt_number} · ${formatCurrency(payment.amount)} · ${new Date(payment.paid_at).toLocaleDateString('id-ID')}${payment.note ? ` · ${payment.note}` : ''}`
+      `${payment.receipt_number} · ${formatCurrency(payment.amount)} · ${new Date(payment.paid_at).toLocaleDateString('id-ID')}${payment.note ? ` · ${payment.note}` : ''}${payment.voided_at ? ' · DIBATALKAN' : ''}`
     ).join('\n');
     window.alert(history || 'Belum ada pembayaran untuk tagihan ini.');
   } catch (error) {

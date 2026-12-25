@@ -34,8 +34,18 @@ final class Helpers
         'classSection' => 'class_section',
         'room' => 'room',
         'departureDate' => 'departure_date',
+        'departureIsEstimate' => 'departure_is_estimate',
         'alumniContact' => 'alumni_contact',
         'isDeceased' => 'is_deceased',
+        'currentProvinceCode' => 'current_province_code',
+        'currentProvince' => 'current_province',
+        'currentRegencyCode' => 'current_regency_code',
+        'currentRegency' => 'current_regency',
+        'currentDistrictCode' => 'current_district_code',
+        'currentDistrict' => 'current_district',
+        'currentVillageCode' => 'current_village_code',
+        'currentVillage' => 'current_village',
+        'currentAddress' => 'current_address',
         'status' => 'status',
     ];
 
@@ -92,15 +102,71 @@ final class Helpers
         ?string $entityId,
         array $metadata = [],
         ?string $actorId = null
-    ): void {
+    ): int {
+        $changes = ChangeLog::collect($pdo);
         $resolvedActor = $actorId ?? ($auth !== null ? $auth['user']['id'] : null);
         $jsonMeta = $metadata === [] ? '{}' : json_encode($metadata, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         Db::query(
             $pdo,
-            'INSERT INTO audit_log(actor_id, action, entity_type, entity_id, metadata)
-             VALUES (?, ?, ?, ?, ?)',
-            [$resolvedActor, $action, $entityType, $entityId !== null ? (string) $entityId : null, $jsonMeta]
+            'INSERT INTO audit_log(actor_id, action, entity_type, entity_id, metadata, changes, batch_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [
+                $resolvedActor, $action, $entityType, $entityId !== null ? (string) $entityId : null, $jsonMeta,
+                $changes === [] ? null : json_encode($changes, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                ChangeLog::batchId(),
+            ]
         );
+        return (int) $pdo->lastInsertId();
+    }
+
+    /** Menulis riwayat kelas/kamar, alamat, status, dan NIS untuk setiap perubahan baris santri. */
+    public static function recordStudentHistory(PDO $db, array $before, array $after, ?string $userId, ?string $statusReason, ?string $nisReason = null): void
+    {
+        $changed = static function (array $columns) use ($before, $after): bool {
+            foreach ($columns as $column) {
+                if (!ChangeLog::same($before[$column] ?? null, $after[$column] ?? null)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if ($changed(['class_level', 'class_section', 'room'])) {
+            Db::query(
+                $db,
+                'INSERT INTO student_placement_history(
+                   id, student_id, old_class_level, old_class_section, old_room,
+                   new_class_level, new_class_section, new_room, changed_by
+                 ) VALUES (?,?,?,?,?,?,?,?,?)',
+                [
+                    Uuid::v4(), $after['id'], $before['class_level'], $before['class_section'], $before['room'],
+                    $after['class_level'], $after['class_section'], $after['room'], $userId,
+                ]
+            );
+        }
+        if ($changed(ChangeLog::GROUPS['students']['address'])) {
+            $address = [];
+            foreach (self::STUDENT_COLUMNS as $field => $column) {
+                $address[$field] = $after[$column];
+            }
+            self::recordResidence($db, $after['id'], $address, $userId);
+        }
+        if ($changed(['status'])) {
+            Db::query(
+                $db,
+                'INSERT INTO student_status_history(id, student_id, old_status, new_status, reason, changed_by)
+                 VALUES (?, ?, ?, ?, ?, ?)',
+                [Uuid::v4(), $after['id'], $before['status'], $after['status'], $statusReason, $userId]
+            );
+        }
+        if ($changed(['nis'])) {
+            // NIS lama tetap dicadangkan untuk santri ini; NIS yang dipakai lagi tidak lagi berstatus "lama".
+            Db::query($db, 'DELETE FROM nis_history WHERE nis = ? AND student_id = ?', [$after['nis'], $after['id']]);
+            Db::query(
+                $db,
+                'INSERT INTO nis_history(id, student_id, nis, gender, reason, changed_by) VALUES (?, ?, ?, ?, ?, ?)',
+                [Uuid::v4(), $after['id'], $before['nis'], $before['gender'], $nisReason ?? $statusReason ?? 'Koreksi NIS', $userId]
+            );
+        }
     }
 
     public static function recordResidence(PDO $pdo, string $studentId, array $input, ?string $userId): void
@@ -146,7 +212,7 @@ final class Helpers
                     COALESCE(student.class_section, \'\')
              FROM exams AS exam
              JOIN students AS student ON 1 = 1
-             WHERE exam.id = ? AND student.status = \'santri\' AND student.class_level = ?
+             WHERE exam.id = ? AND student.archived_at IS NULL AND student.status = \'santri\' AND student.class_level = ?
                AND (? = \'\' OR COALESCE(student.class_section, \'\') = ?)
                AND NOT EXISTS (
                  SELECT 1 FROM student_promotions promotion
@@ -158,6 +224,50 @@ final class Helpers
              ON DUPLICATE KEY UPDATE exam_id = exam_id',
             [$examId, $examId, $classLevel, $classSection, $classSection, $classLevel, $classSection]
         );
+    }
+
+    /**
+     * Orang yang mungkin sama: nama sama, ditambah tanggal lahir, nama ayah, atau desa yang sama.
+     *
+     * @return list<array>
+     */
+    public static function findSimilarStudents(PDO $db, array $input, bool $alumniOnly = false): array
+    {
+        return Db::fetchAll(
+            $db,
+            'SELECT id, nis, name, birth_date, father_name, village, status, archived_at IS NOT NULL AS is_archived
+             FROM students
+             WHERE name = ?' . ($alumniOnly ? " AND status = 'alumni' AND archived_at IS NULL" : '') . '
+               AND (birth_date = ? OR father_name = ? OR village_code = ? OR village = ?)
+             ORDER BY archived_at IS NOT NULL, nis LIMIT 5',
+            [$input['name'], $input['birthDate'], $input['fatherName'], $input['villageCode'], $input['village']]
+        );
+    }
+
+    public static function assertNikAvailable(PDO $db, ?string $nik, ?string $exceptId = null): void
+    {
+        if ($nik === null) {
+            return;
+        }
+        $owner = Db::fetchOne($db, 'SELECT id, nis, archived_at FROM students WHERE nik = ? AND NOT id <=> ?', [$nik, $exceptId]);
+        if ($owner !== null) {
+            $where = $owner['archived_at'] !== null ? ' (data di arsip, dapat dibuka super admin)' : '';
+            throw new ApiError(409, "NIK ini sudah terdaftar pada No. Induk {$owner['nis']}{$where}.");
+        }
+    }
+
+    public static function savingsBalance(PDO $db, string $studentId): int
+    {
+        $row = Db::fetchOne(
+            $db,
+            "SELECT COALESCE(SUM(CASE
+               WHEN transaction_type IN ('deposit', 'adjustment_credit') THEN amount
+               ELSE -amount
+             END), 0) AS balance
+             FROM savings_transactions WHERE student_id = ?",
+            [$studentId]
+        );
+        return (int) ($row['balance'] ?? 0);
     }
 
     public static function formatTimestamp(?string $value): ?string
@@ -178,6 +288,14 @@ final class Helpers
         if (array_key_exists('is_deceased', $row)) {
             $row['is_deceased'] = (bool) $row['is_deceased'];
         }
+        if (array_key_exists('departure_is_estimate', $row)) {
+            $row['departure_is_estimate'] = (bool) $row['departure_is_estimate'];
+        }
+        if (array_key_exists('photo_file', $row)) {
+            $row['has_photo'] = $row['photo_file'] !== null;
+            $row['photo_version'] = $row['photo_file'] !== null ? substr(sha1($row['photo_file']), 0, 10) : null;
+        }
+        unset($row['archived_at'], $row['archived_by'], $row['photo_file']);
         foreach (['family_card_verified_at', 'created_at', 'updated_at'] as $ts) {
             if (array_key_exists($ts, $row)) {
                 $row[$ts] = self::formatTimestamp($row[$ts]);
@@ -312,6 +430,7 @@ final class Helpers
     public static function normalizeAuditEvent(array $row): array
     {
         $row['id'] = (int) $row['id'];
+        $changes = Reverter::changesOf($row);
         if (isset($row['metadata']) && is_string($row['metadata'])) {
             $decoded = json_decode($row['metadata'], true);
             $row['metadata'] = is_array($decoded) ? ($decoded === [] ? (object) [] : $decoded) : (object) [];
@@ -319,6 +438,9 @@ final class Helpers
         if (array_key_exists('created_at', $row)) {
             $row['created_at'] = self::formatTimestamp($row['created_at']);
         }
+        $row['change_count'] = (int) ($row['change_count'] ?? 0) ?: count($changes);
+        $row['changes'] = array_slice($changes, 0, 20);
+        $row['can_revert'] = $row['change_count'] > 0 && $row['reverted_by'] === null;
         return $row;
     }
 
