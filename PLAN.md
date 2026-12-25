@@ -4,6 +4,10 @@ Disusun dari masukan pemilik aplikasi, berdasarkan versi PHP (commit `6627c6e`).
 **Ini rencana. Belum ada kode aplikasi yang diubah.** Potongan kode di bawah
 adalah rancangan yang belum dijalankan atau diuji.
 
+Diperbarui sampai komentar pemilik tanggal 25 Desember 2026, pukul 17.47 WIB.
+Pertanyaan yang belum dijawab ada di bagian
+[Pertanyaan terbuka](#pertanyaan-terbuka-untuk-pemilik).
+
 ## Ringkasan keputusan
 
 | Topik | Keputusan |
@@ -15,7 +19,10 @@ adalah rancangan yang belum dijalankan atau diuji.
 | Koorda | Dibagi menurut jumlah alumni: bisa satu kabupaten, gabungan daerah, atau pecahan kecamatan per kelompok desa. Pembagiannya sering berubah |
 | Cetak | Kartu santri dan surat, dibuat fleksibel: template bisa diunggah dan tata letak bisa diubah |
 | Kartu santri | Ukuran mengikuti KTP, foto opsional, dicetak dengan printer biasa (A4/folio) |
-| Surat | Terutama surat izin pulang/keluar, dan pengurus bisa membuat jenis surat lain sendiri |
+| Daftar koorda | Menu di tab Alumni. Pengurus koorda dan super admin bisa menambah koorda dan memasukkan alumninya |
+| Surat izin | Yang dipakai sekarang: satu kartu buffalo per santri untuk satu tahun ajaran, 12 baris izin. Riwayatnya perlu disimpan |
+| Nomor surat | Otomatis, dengan format yang bisa dibuat sendiri oleh pengurus |
+| Surat lain | Dibuat lentur agar bisa membuat surat yang bervariasi |
 
 ## Urutan pengerjaan
 
@@ -23,7 +30,8 @@ adalah rancangan yang belum dijalankan atau diuji.
 2. Layar pembatalan per kolom
 3. Alamat sekarang dan koorda
 4. Peringatan data ganda
-5. Kartu santri, lalu surat
+5. Kartu santri
+6. Kartu izin dan riwayat izin (menunggu jawaban pertanyaan 1-4), lalu surat lain
 
 Tahap 1 didahulukan karena **nilai yang belum dicatat tidak bisa dikembalikan**.
 
@@ -217,6 +225,27 @@ Koorda **dihitung saat ditampilkan**, tidak disimpan di data alumni. Saat
 pembagian diubah, semua alumni langsung ikut tanpa diedit satu per satu.
 Perubahan pembagian dicatat di log, sehingga bisa dibatalkan.
 
+### Menu "Daftar koorda" di tab Alumni
+Pengurus koorda dan super admin bisa menambah, mengubah, dan menghapus koorda,
+serta mengatur alumni yang termasuk di dalamnya. Contoh dari pemilik: satu
+koorda berisi alumni se-Kabupaten Pamekasan, koorda lain berisi alumni Pragaan
+bagian barat (desa Rombasan, Sentol Daya, Sentol Laok, dan seterusnya).
+
+Usulan: anggota ditentukan **otomatis dari wilayah**, dengan pilihan
+**memindahkan orang tertentu secara manual** (menimpa hasil otomatis):
+
+```sql
+CREATE TABLE koorda_members (
+  student_id CHAR(36) PRIMARY KEY,  -- hanya untuk yang dipindah manual
+  koorda_id CHAR(36) NOT NULL,
+  FOREIGN KEY (student_id) REFERENCES students(id),
+  FOREIGN KEY (koorda_id) REFERENCES koorda(id) ON DELETE CASCADE
+);
+```
+
+Peran yang ada sekarang: super admin, sekretaris, pendidikan, keuangan, dan
+alumni. Apakah "pengurus koorda" perlu peran baru masih ditanyakan.
+
 ### Layar pengaturan
 - Daftar wilayah bertingkat (kabupaten, kecamatan, desa) dengan **jumlah alumni**
   di tiap baris, untuk membantu memutuskan pemecahan atau penggabungan.
@@ -311,31 +340,68 @@ unggahan (template dan foto): hanya JPG/PNG (periksa isi file, bukan hanya
 ekstensinya), batasi ukuran, simpan di luar folder publik, dan sertakan dalam
 backup.
 
-### Surat
-Surat yang paling sering dibuat adalah **surat izin santri pulang/keluar**.
+### Kartu izin santri
+Surat izin yang dipakai sekarang adalah **satu kertas buffalo per santri,
+berlaku satu tahun ajaran**, berisi identitas santri dan tabel 12 baris:
+
+| Alasan izin | Tgl izin | Tgl kembali | Sekretaris | Wali kelas | Keamanan | Ketua pengurus | Katib umum | Pengasuh |
+|---|---|---|---|---|---|---|---|---|
+| (12 baris) | | | ttd | ttd | ttd | ttd | ttd | ttd |
+
+Rancangan awal (bisa berubah sesuai jawaban pertanyaan 1-4):
+- Aplikasi mencetak kartu berisi identitas dan tabel kosong. Tanda tangan tetap
+  manual di kertas.
+- Petugas mencatat setiap izin di aplikasi sebagai riwayat.
+- Sembilan kolom itu lebih muat di kertas mendatar. Perlu dicoba apakah printer
+  yang ada bisa menarik kertas buffalo.
+
+```sql
+CREATE TABLE student_permits (
+  id CHAR(36) PRIMARY KEY,
+  student_id CHAR(36) NOT NULL,
+  academic_year CHAR(9) NOT NULL,
+  letter_number VARCHAR(120) NULL UNIQUE,
+  reason VARCHAR(500) NOT NULL,
+  leave_date DATE NOT NULL,
+  due_date DATE NULL,        -- rencana kembali (usulan, belum ada di kartu)
+  returned_date DATE NULL,   -- diisi saat santri kembali
+  created_by CHAR(36) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  voided_at DATETIME(3) NULL,  -- dibatalkan, bukan dihapus
+  FOREIGN KEY (student_id) REFERENCES students(id)
+);
+```
+
+### Nomor surat
+Pengurus menyusun sendiri formatnya, misalnya
+`{urut}/IZN/PPAI/{bulan_romawi}/{tahun}`.
+
+```js
+const romawi = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+function nomorSurat(format, urut, tgl) {
+  const isi = {
+    urut: String(urut).padStart(3, '0'),
+    bulan: String(tgl.getMonth() + 1).padStart(2, '0'),
+    bulan_romawi: romawi[tgl.getMonth()],
+    tahun: String(tgl.getFullYear())
+  };
+  return format.replace(/\{(\w+)\}/g, (asli, k) => Object.hasOwn(isi, k) ? isi[k] : asli);
+}
+```
+
+Nomor urut diambil di server dengan penguncian (seperti pembuatan NIS), agar dua
+petugas tidak mendapat nomor yang sama. Nomor yang sudah terbit tidak berubah
+walaupun format diganti.
+
+### Surat lain
 Jenis surat tidak dikunci di kode: pengurus bisa menambah, menyalin, dan
 mengubah template sendiri.
 
 - Pilih kertas A4 atau folio, unggah gambar kop surat (opsional).
 - Isian otomatis dari data santri: `{nama}`, `{nis}`, `{kelas}`, `{kamar}`,
-  `{alamat}`, `{nama_ayah}`, `{tanggal_hari_ini}`.
-- Isian tambahan per template, ditanyakan saat surat dibuat. Untuk izin pulang:
-  `{keperluan}`, `{tanggal_pergi}`, `{tanggal_kembali}`.
+  `{alamat}`, `{nama_ayah}`, `{tanggal_hari_ini}`, `{nomor_surat}`.
+- Isian tambahan per template, ditanyakan saat surat dibuat.
 - Bagian tanda tangan bisa diatur (jabatan dan nama).
-- Template bawaan pertama: surat izin pulang.
-
-```json
-{
-  "name": "Surat izin pulang",
-  "paper": "A4",
-  "body": "Diberikan izin kepada {nama} (NIS {nis}), kamar {kamar}, untuk {keperluan} dari {tanggal_pergi} sampai {tanggal_kembali}.",
-  "extraFields": [
-    { "key": "keperluan",       "label": "Keperluan",       "type": "text" },
-    { "key": "tanggal_pergi",   "label": "Tanggal pergi",   "type": "date" },
-    { "key": "tanggal_kembali", "label": "Tanggal kembali", "type": "date" }
-  ]
-}
-```
 
 ```js
 const html = escapeHtml(template.body)
@@ -346,11 +412,25 @@ const html = escapeHtml(template.body)
 ## Sudah dijawab pemilik
 - Pembatalan berlaku sejak fitur dipasang: cukup.
 - Login, ganti sandi, dan PIN dikecualikan dari pembatalan: setuju.
+- Koorda: dibagi menurut jumlah alumni dan akan terus berubah.
+- Kartu santri: foto opsional, ukuran seperti KTP, printer biasa (A4/folio).
+- Surat izin: nomor otomatis dengan format buatan pengurus, riwayat disimpan.
+- Contoh surat izin belum ada. Yang dipakai: kartu buffalo 12 baris.
 
-## Masih perlu dipastikan (tidak menghambat tahap 1-4)
-1. Surat izin perlu nomor surat otomatis?
-2. Surat izin yang dibuat perlu disimpan riwayatnya (siapa izin, kapan kembali)?
-3. Mohon contoh surat izin yang dipakai sekarang, dengan data asli disamarkan.
+## Pertanyaan terbuka untuk pemilik
+1. Kartu izin buffalo tetap dipakai, diganti surat per izin, atau dua-duanya?
+   Kalau tetap kartu, nomor surat itu satu per kartu atau satu per baris izin?
+2. Enam tanda tangan itu selalu wajib semua, atau tergantung jenis izin
+   (misalnya pulang dibanding keluar sebentar)? Cukup di kertas, atau perlu
+   juga dicatat di aplikasi?
+3. Kalau 12 baris penuh sebelum tahun ajaran habis, boleh dibuatkan kartu baru,
+   atau itu batas maksimal izin?
+4. Perlu peringatan di aplikasi untuk santri yang belum kembali lewat tanggalnya?
+5. "Pengurus koorda" itu sama dengan admin alumni, atau akun tersendiri untuk
+   tiap koorda? Kalau tersendiri, apakah hanya boleh melihat alumni koordanya?
+
+Pertanyaan 1-4 hanya menahan bagian izin, dan pertanyaan 5 menahan hak akses
+koorda. Tahap lain bisa berjalan.
 
 ## Sebelum dipakai dengan data asli
 
