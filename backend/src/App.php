@@ -37,7 +37,7 @@ final class App
 
             if ($method === 'GET' && $uriPath === '/health') {
                 Db::query($pdo, 'SELECT 1');
-                self::sendJson(200, ['status' => 'ok']);
+                self::sendJson(200, ['status' => 'ok', 'version' => self::version()]);
                 return;
             }
 
@@ -162,6 +162,13 @@ final class App
             throw new ApiError(400, 'Isi permintaan harus berupa objek JSON.');
         }
         return $decoded;
+    }
+
+    /** Nomor versi aplikasi (SemVer) dari berkas VERSION di akar proyek. */
+    public static function version(): string
+    {
+        $file = dirname(__DIR__, 2) . '/VERSION';
+        return is_file($file) ? trim((string) file_get_contents($file)) : '';
     }
 
     private static function sendJson(int $status, mixed $payload): void

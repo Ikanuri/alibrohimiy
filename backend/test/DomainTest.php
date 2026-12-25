@@ -152,6 +152,13 @@ runTest('ChangeLog records only changed columns and keeps address columns togeth
     assertSameValue([], ChangeLog::diff('students', $before, $before));
 });
 
+runTest('VERSION is SemVer and listed in CHANGELOG.md', static function (): void {
+    $version = App\App::version();
+    assertSameValue(1, preg_match('/^\d+\.\d+\.\d+$/', $version));
+    $changelog = (string) file_get_contents(dirname(__DIR__, 2) . '/CHANGELOG.md');
+    assertSameValue(true, str_contains($changelog, "## [{$version}]"));
+});
+
 if (class_exists(ZipArchive::class)) {
     runTest('XlsxHelper writes and reads back workbook rows', static function (): void {
         $bytes = XlsxHelper::writeWorkbook('Template', [

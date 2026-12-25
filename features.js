@@ -1194,3 +1194,9 @@ document.addEventListener('submit', event => {
     loadAdminData();
   }
 });
+
+// Nomor versi di bagian bawah halaman, supaya diketahui versi mana yang terpasang.
+fetch('/health')
+  .then(response => response.json())
+  .then(({ version }) => { if (version) featureById('app-version').textContent = `· v${version}`; })
+  .catch(() => {});
