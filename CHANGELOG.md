@@ -3,7 +3,7 @@
 Catatan teknis perubahan. Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan penomoran [Semantic Versioning](https://semver.org/lang/id/).
 Selama versi masih `0.x`, aplikasi belum dirilis dan perubahan yang tidak kompatibel masih bisa terjadi.
 
-## [Belum dirilis]
+## [0.1.2] - 2026-12-26
 
 ### Ditambahkan
 - Isian alamat (dusun, desa, kecamatan, kabupaten) di kartu santri, dengan label dan lebar teks yang bisa diatur. Pada template yang sudah tersimpan, isian ini tersembunyi sampai dicentang.
