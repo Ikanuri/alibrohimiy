@@ -55,6 +55,9 @@ final class DocumentRoutes
             'birth' => $labeled($field('birth'), 50, 'Tetala:'),
             'father' => $labeled($field('father'), 60, 'Ayah:'),
             'mother' => $labeled($field('mother'), 70, 'Ibu:'),
+            'address' => $labeled($field('address'), 78, 'Alamat:') + [
+                'widthPct' => self::number($field('address'), 'widthPct', 10, 100, 66),
+            ],
             'qr' => $place($field('qr'), 75, 75) + ['sizeMm' => self::number($field('qr'), 'sizeMm', 8, 60, 12)],
             'photo' => $place($field('photo'), 72, 22) + [
                 'widthMm' => self::number($field('photo'), 'widthMm', 8, 80, 21),

@@ -668,7 +668,7 @@ let letterStudentId = '';
 let letterValues = {};
 
 const PAPERS = { A4: { width: 210, height: 297 }, folio: { width: 215, height: 330 } };
-const CARD_FIELDS = { photo: 'Foto', name: 'Nama', nis: 'No. Induk', birth: 'Tetala', father: 'Nama ayah', mother: 'Nama ibu', qr: 'QR' };
+const CARD_FIELDS = { photo: 'Foto', name: 'Nama', nis: 'No. Induk', birth: 'Tetala', father: 'Nama ayah', mother: 'Nama ibu', address: 'Alamat', qr: 'QR' };
 const CARD_DEFAULT_LAYOUT = {
   widthMm: 85.6, heightMm: 54,
   photo: { visible: true, x: 72, y: 22, widthMm: 21, heightMm: 28 },
@@ -677,6 +677,7 @@ const CARD_DEFAULT_LAYOUT = {
   birth: { visible: true, x: 5, y: 50, fontPt: 8, bold: false, color: '#000000', label: 'Tetala:' },
   father: { visible: true, x: 5, y: 60, fontPt: 8, bold: false, color: '#000000', label: 'Ayah:' },
   mother: { visible: true, x: 5, y: 70, fontPt: 8, bold: false, color: '#000000', label: 'Ibu:' },
+  address: { visible: true, x: 5, y: 78, fontPt: 8, bold: false, color: '#000000', label: 'Alamat:', widthPct: 66 },
   qr: { visible: true, x: 75, y: 75, sizeMm: 12 }
 };
 const LETTER_FIELDS = {
@@ -737,7 +738,7 @@ function cardHtml(template, student, { editable = false } = {}) {
   const text = (key, value) => {
     const field = layout[key];
     const content = field.label ? `${field.label} ${value}` : value;
-    return field.visible ? `<div class="card-field card-text" ${attributes(key)} style="${position(field)}font-size:${Number(field.fontPt)}pt;font-weight:${field.bold ? 700 : 400};color:${escapeHtml(field.color)};max-width:${100 - Number(field.x)}%">${escapeHtml(content)}</div>` : '';
+    return field.visible ? `<div class="card-field card-text" ${attributes(key)} style="${position(field)}font-size:${Number(field.fontPt)}pt;font-weight:${field.bold ? 700 : 400};color:${escapeHtml(field.color)};max-width:${Math.min(100 - Number(field.x), Number(field.widthPct ?? 100))}%">${escapeHtml(content)}</div>` : '';
   };
   const photoSize = `width:${Number(layout.photo.widthMm)}mm;height:${Number(layout.photo.heightMm)}mm;`;
   let photo = '';
@@ -754,6 +755,7 @@ function cardHtml(template, student, { editable = false } = {}) {
     ${template.background_version ? `<img class="card-background" draggable="false" src="/api/card-templates/${encodeURIComponent(template.id)}/image?v=${encodeURIComponent(template.background_version)}" alt="">` : ''}
     ${photo}${text('name', student.name)}${text('nis', student.nis)}
     ${text('birth', [student.birthPlace, longDate(student.birthDate)].filter(Boolean).join(', ') || '-')}
+    ${text('address', [student.hamlet, student.village, student.district, student.regency].filter(Boolean).join(', ') || '-')}
     ${text('father', student.fatherName || '-')}${text('mother', student.motherName || '-')}${qr}
   </div>`;
 }
@@ -775,7 +777,7 @@ function cardStudentRows() {
 
 function cardPreviewStudent() {
   const chosen = students.find(student => cardSelectedIds.has(student.id)) || cardStudents()[0];
-  return chosen || { id: '', name: 'Nama Santri', nis: '14480001', hasPhoto: false, birthPlace: 'Sumenep', birthDate: '2010-01-01', fatherName: 'Nama Ayah', motherName: 'Nama Ibu' };
+  return chosen || { id: '', name: 'Nama Santri', nis: '14480001', hasPhoto: false, birthPlace: 'Sumenep', birthDate: '2010-01-01', fatherName: 'Nama Ayah', motherName: 'Nama Ibu', hamlet: 'Dusun', village: 'Desa', district: 'Kecamatan', regency: 'Kabupaten' };
 }
 
 function renderCardsTab() {
@@ -787,7 +789,7 @@ function renderCardsTab() {
     const size = key === 'photo'
       ? number('photo.widthMm', 'Lebar (mm)', field.widthMm, 8, 80) + number('photo.heightMm', 'Tinggi (mm)', field.heightMm, 8, 80)
       : key === 'qr' ? number('qr.sizeMm', 'Ukuran (mm)', field.sizeMm, 8, 60)
-        : `${number(`${key}.fontPt`, 'Huruf (pt)', field.fontPt, 4, 40)}<label class="card-number"><span>Warna</span><input type="color" data-card-input="${key}.color" value="${escapeHtml(field.color)}"></label><label class="card-check"><input type="checkbox" data-card-input="${key}.bold" ${field.bold ? 'checked' : ''}> Tebal</label>${'label' in field ? `<label class="card-number"><span>Label</span><input type="text" maxlength="20" data-card-input="${key}.label" value="${escapeHtml(field.label)}"></label>` : ''}`;
+        : `${number(`${key}.fontPt`, 'Huruf (pt)', field.fontPt, 4, 40)}<label class="card-number"><span>Warna</span><input type="color" data-card-input="${key}.color" value="${escapeHtml(field.color)}"></label><label class="card-check"><input type="checkbox" data-card-input="${key}.bold" ${field.bold ? 'checked' : ''}> Tebal</label>${'label' in field ? `<label class="card-number"><span>Label</span><input type="text" maxlength="20" data-card-input="${key}.label" value="${escapeHtml(field.label)}"></label>` : ''}${'widthPct' in field ? number(`${key}.widthPct`, 'Lebar teks (%)', field.widthPct, 10, 100, 1) : ''}`;
     return `<div class="card-field-row"><label class="card-check"><input type="checkbox" data-card-input="${key}.visible" ${field.visible ? 'checked' : ''}> <b>${label}</b></label>${size}</div>`;
   }).join('');
   const options = values => values.map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
