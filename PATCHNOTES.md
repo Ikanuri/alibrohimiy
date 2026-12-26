@@ -3,6 +3,22 @@
 Ringkasan bergambar untuk pengguna. Rincian teknis ada di [CHANGELOG.md](CHANGELOG.md).
 Semua nama, foto, dan data pada gambar adalah **data contoh**.
 
+## 0.1.1 (26 Desember 2026)
+
+Tidak ada migrasi database baru.
+
+### Kartu santri: tetala dan nama orang tua
+
+Kartu bisa memuat tetala, nama ayah, dan nama ibu. Labelnya bisa diubah atau dikosongkan. Pada template yang sudah tersimpan, ketiganya tersembunyi sampai dicentang.
+
+![Kartu santri dengan tetala, nama ayah, dan nama ibu](docs/patchnotes/0.1.1/01-kartu-santri.png)
+
+### Surat: tanda tangan
+
+Menyimpan template tidak lagi memunculkan baris tanda tangan baru. Baris ditambah lewat tombol **Tambah tanda tangan** dan bisa dihapus.
+
+![Baris tanda tangan dengan tombol tambah dan pesan tersimpan](docs/patchnotes/0.1.1/02-tanda-tangan.png)
+
 ## 0.1.0 (belum dirilis)
 
 Gambar diambil di Chromium dengan layar 1280 × 800 (kepadatan 2×). Hasil cetak diambil dari PDF, bukan printer sungguhan.
