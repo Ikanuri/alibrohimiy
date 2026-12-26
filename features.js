@@ -668,13 +668,16 @@ let letterStudentId = '';
 let letterValues = {};
 
 const PAPERS = { A4: { width: 210, height: 297 }, folio: { width: 215, height: 330 } };
-const CARD_FIELDS = { photo: 'Foto', name: 'Nama', nis: 'No. Induk', qr: 'QR' };
+const CARD_FIELDS = { photo: 'Foto', name: 'Nama', nis: 'No. Induk', birth: 'Tetala', father: 'Nama ayah', mother: 'Nama ibu', qr: 'QR' };
 const CARD_DEFAULT_LAYOUT = {
   widthMm: 85.6, heightMm: 54,
   photo: { visible: true, x: 72, y: 22, widthMm: 21, heightMm: 28 },
-  name: { visible: true, x: 5, y: 40, fontPt: 11, bold: true, color: '#000000' },
-  nis: { visible: true, x: 5, y: 52, fontPt: 9, bold: false, color: '#000000' },
-  qr: { visible: true, x: 5, y: 65, sizeMm: 16 }
+  name: { visible: true, x: 5, y: 28, fontPt: 11, bold: true, color: '#000000' },
+  nis: { visible: true, x: 5, y: 39, fontPt: 9, bold: false, color: '#000000' },
+  birth: { visible: true, x: 5, y: 50, fontPt: 8, bold: false, color: '#000000', label: 'Tetala:' },
+  father: { visible: true, x: 5, y: 60, fontPt: 8, bold: false, color: '#000000', label: 'Ayah:' },
+  mother: { visible: true, x: 5, y: 70, fontPt: 8, bold: false, color: '#000000', label: 'Ibu:' },
+  qr: { visible: true, x: 75, y: 75, sizeMm: 12 }
 };
 const LETTER_FIELDS = {
   nama: 'Nama', nis: 'No. Induk', kelas: 'Kelas', kamar: 'Kamar', alamat: 'Alamat', tempat_lahir: 'Tempat lahir', tanggal_lahir: 'Tanggal lahir',
@@ -682,6 +685,14 @@ const LETTER_FIELDS = {
 };
 
 const newCardDraft = () => ({ id: '', name: '', background_version: null, layout: structuredClone(CARD_DEFAULT_LAYOUT) });
+/** Template yang disimpan sebelum ada isian baru: isian itu disembunyikan agar desain lama tidak berubah. */
+function completeCardTemplate(template) {
+  for (const [key, field] of Object.entries(CARD_DEFAULT_LAYOUT)) {
+    if (typeof field === 'object') template.layout[key] ??= { ...field, visible: false };
+  }
+  return template;
+}
+
 const newLetterDraft = () => ({
   id: '', name: '', paper: 'A4', letterhead_version: null, signatures: [{ role: 'Ketua Pengurus', name: '' }],
   body: '# SURAT KETERANGAN\n# Nomor: {nomor_surat}\n\nYang bertanda tangan di bawah ini menerangkan bahwa:\n\nNama: {nama}\nNo. Induk: {nis}\nKelas: {kelas}\nAlamat: {alamat}\n\nadalah benar santri Pondok Pesantren Al-Ibrohimiy.\nSurat ini dibuat untuk keperluan {keperluan}.\n\nSumenep, {tanggal_hari_ini}'
@@ -693,7 +704,7 @@ async function loadDocuments() {
   documentsError = '';
   try {
     const [cards, letters] = await Promise.all([financeApi('/card-templates'), financeApi('/letter-templates')]);
-    cardTemplates = cards.templates;
+    cardTemplates = cards.templates.map(completeCardTemplate);
     letterTemplates = letters.templates;
     documentsLoaded = true;
     cardDraft = structuredClone(cardTemplates.find(item => item.id === cardDraft?.id) || cardTemplates[0] || newCardDraft());
@@ -725,7 +736,8 @@ function cardHtml(template, student, { editable = false } = {}) {
   const attributes = key => (editable ? `data-card-field="${key}" tabindex="0" role="button" aria-label="Geser ${CARD_FIELDS[key]}"` : '');
   const text = (key, value) => {
     const field = layout[key];
-    return field.visible ? `<div class="card-field card-text" ${attributes(key)} style="${position(field)}font-size:${Number(field.fontPt)}pt;font-weight:${field.bold ? 700 : 400};color:${escapeHtml(field.color)};max-width:${100 - Number(field.x)}%">${escapeHtml(value)}</div>` : '';
+    const content = field.label ? `${field.label} ${value}` : value;
+    return field.visible ? `<div class="card-field card-text" ${attributes(key)} style="${position(field)}font-size:${Number(field.fontPt)}pt;font-weight:${field.bold ? 700 : 400};color:${escapeHtml(field.color)};max-width:${100 - Number(field.x)}%">${escapeHtml(content)}</div>` : '';
   };
   const photoSize = `width:${Number(layout.photo.widthMm)}mm;height:${Number(layout.photo.heightMm)}mm;`;
   let photo = '';
@@ -740,7 +752,9 @@ function cardHtml(template, student, { editable = false } = {}) {
     : `<div class="card-field card-photo-empty" ${attributes('qr')} style="${position(layout.qr)}${qrSize}">QR</div>`;
   return `<div class="id-card" style="width:${Number(layout.widthMm)}mm;height:${Number(layout.heightMm)}mm">
     ${template.background_version ? `<img class="card-background" draggable="false" src="/api/card-templates/${encodeURIComponent(template.id)}/image?v=${encodeURIComponent(template.background_version)}" alt="">` : ''}
-    ${photo}${text('name', student.name)}${text('nis', student.nis)}${qr}
+    ${photo}${text('name', student.name)}${text('nis', student.nis)}
+    ${text('birth', [student.birthPlace, longDate(student.birthDate)].filter(Boolean).join(', ') || '-')}
+    ${text('father', student.fatherName || '-')}${text('mother', student.motherName || '-')}${qr}
   </div>`;
 }
 
@@ -761,7 +775,7 @@ function cardStudentRows() {
 
 function cardPreviewStudent() {
   const chosen = students.find(student => cardSelectedIds.has(student.id)) || cardStudents()[0];
-  return chosen || { id: '', name: 'Nama Santri', nis: '14480001', hasPhoto: false };
+  return chosen || { id: '', name: 'Nama Santri', nis: '14480001', hasPhoto: false, birthPlace: 'Sumenep', birthDate: '2010-01-01', fatherName: 'Nama Ayah', motherName: 'Nama Ibu' };
 }
 
 function renderCardsTab() {
@@ -773,7 +787,7 @@ function renderCardsTab() {
     const size = key === 'photo'
       ? number('photo.widthMm', 'Lebar (mm)', field.widthMm, 8, 80) + number('photo.heightMm', 'Tinggi (mm)', field.heightMm, 8, 80)
       : key === 'qr' ? number('qr.sizeMm', 'Ukuran (mm)', field.sizeMm, 8, 60)
-        : `${number(`${key}.fontPt`, 'Huruf (pt)', field.fontPt, 4, 40)}<label class="card-number"><span>Warna</span><input type="color" data-card-input="${key}.color" value="${escapeHtml(field.color)}"></label><label class="card-check"><input type="checkbox" data-card-input="${key}.bold" ${field.bold ? 'checked' : ''}> Tebal</label>`;
+        : `${number(`${key}.fontPt`, 'Huruf (pt)', field.fontPt, 4, 40)}<label class="card-number"><span>Warna</span><input type="color" data-card-input="${key}.color" value="${escapeHtml(field.color)}"></label><label class="card-check"><input type="checkbox" data-card-input="${key}.bold" ${field.bold ? 'checked' : ''}> Tebal</label>${'label' in field ? `<label class="card-number"><span>Label</span><input type="text" maxlength="20" data-card-input="${key}.label" value="${escapeHtml(field.label)}"></label>` : ''}`;
     return `<div class="card-field-row"><label class="card-check"><input type="checkbox" data-card-input="${key}.visible" ${field.visible ? 'checked' : ''}> <b>${label}</b></label>${size}</div>`;
   }).join('');
   const options = values => values.map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
@@ -781,7 +795,7 @@ function renderCardsTab() {
   const unique = key => [...new Set(santri.map(student => student[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
   return `
     <section class="panel">
-      <div class="panel-header"><div><h2>Template kartu</h2><p>Geser nama, nomor induk, QR, dan foto langsung pada kartu. Tombol panah juga bisa dipakai.</p></div></div>
+      <div class="panel-header"><div><h2>Template kartu</h2><p>Geser setiap isian dan foto langsung pada kartu. Tombol panah juga bisa dipakai.</p></div></div>
       <div class="panel-body card-editor">
         <div class="card-preview" id="card-preview">${cardHtml(cardDraft, cardPreviewStudent(), { editable: true })}</div>
         <div class="card-settings">
@@ -790,7 +804,7 @@ function renderCardsTab() {
           <div class="card-field-row">${number('widthMm', 'Lebar kartu (mm)', layout.widthMm, 30, 200, 0.1)}${number('heightMm', 'Tinggi kartu (mm)', layout.heightMm, 30, 200, 0.1)}</div>
           ${fieldRows}
           <div class="inline-actions">
-            <button class="button button-primary button-small" type="button" data-card-save>Simpan template</button>
+            <button class="button button-primary button-small" type="button" data-card-save>Simpan template</button><span class="saved-note" id="card-saved" role="status"></span>
             ${cardDraft.id ? `<label class="button button-quiet button-small">Unggah gambar latar<input type="file" accept="image/jpeg,image/png" data-card-background hidden></label>
               ${cardDraft.background_version ? '<button class="button button-quiet button-small" type="button" data-card-background-remove>Hapus latar</button>' : ''}
               <button class="button button-quiet button-small" type="button" data-card-delete>Hapus template</button>` : '<span class="secondary-text">Simpan dulu untuk mengunggah gambar latar.</span>'}
@@ -835,7 +849,7 @@ function setCardInput(input) {
   const key = path.pop();
   const target = path.reduce((value, part) => value[part], cardDraft.layout);
   if (input.type === 'checkbox') target[key] = input.checked;
-  else if (input.type === 'color') target[key] = input.value;
+  else if (input.type === 'color' || input.type === 'text') target[key] = input.value;
   else if (input.value !== '' && input.validity.valid) target[key] = Number(input.value);
   else return;
   refreshCardPreview();
@@ -882,6 +896,11 @@ function nudgeCardField(event) {
 async function saveTemplate(path, draft, body) {
   const result = await financeApi(draft.id ? `${path}/${encodeURIComponent(draft.id)}` : path, { method: draft.id ? 'PUT' : 'POST', body });
   return result.template;
+}
+
+function showSaved(id) {
+  const note = featureById(id);
+  if (note) note.textContent = '✓ Template tersimpan';
 }
 
 /** Mencetak lewat dialog browser setelah semua gambar selesai dimuat. */
@@ -960,10 +979,22 @@ function letterExtraFields() {
   ).join('');
 }
 
-function renderLettersTab() {
-  const signatureRows = [...letterDraft.signatures, { role: '', name: '' }].slice(0, 8).map((item, index) => `<div class="card-field-row">
+const MAX_SIGNATURES = 8;
+
+function letterSignatureRows() {
+  return letterDraft.signatures.map((item, index) => `<div class="card-field-row">
     <input data-signature="${index}.role" maxlength="120" value="${escapeHtml(item.role)}" placeholder="Jabatan" aria-label="Jabatan ${index + 1}">
-    <input data-signature="${index}.name" maxlength="120" value="${escapeHtml(item.name)}" placeholder="Nama (boleh kosong)" aria-label="Nama ${index + 1}"></div>`).join('');
+    <input data-signature="${index}.name" maxlength="120" value="${escapeHtml(item.name)}" placeholder="Nama (boleh kosong)" aria-label="Nama ${index + 1}">
+    <button class="button button-quiet button-small signature-remove" type="button" data-signature-remove="${index}" aria-label="Hapus tanda tangan ${index + 1}">Hapus</button></div>`).join('');
+}
+
+function refreshSignatures() {
+  featureById('letter-signature-rows').innerHTML = letterSignatureRows();
+  document.querySelector('[data-signature-add]').disabled = letterDraft.signatures.length >= MAX_SIGNATURES;
+  refreshLetterPreview();
+}
+
+function renderLettersTab() {
   const student = students.find(item => item.id === letterStudentId);
   return `
     <section class="panel">
@@ -974,9 +1005,10 @@ function renderLettersTab() {
         <label class="field"><span>Kertas</span><select data-letter-input="paper"><option value="A4" ${letterDraft.paper === 'A4' ? 'selected' : ''}>A4</option><option value="folio" ${letterDraft.paper === 'folio' ? 'selected' : ''}>Folio (215 × 330 mm)</option></select></label>
         <label class="field full-width"><span>Isi surat <b>*</b></span><textarea data-letter-input="body" rows="16" maxlength="15000">${escapeHtml(letterDraft.body)}</textarea>
           <small>Otomatis: ${Object.keys(LETTER_FIELDS).map(key => `{${key}}`).join(' ')}. Baris yang diawali "# " ditulis tebal di tengah.</small></label>
-        <div class="field full-width"><span>Tanda tangan</span>${signatureRows}</div>
+        <div class="field full-width"><span>Tanda tangan</span><div id="letter-signature-rows">${letterSignatureRows()}</div>
+          <div><button class="button button-quiet button-small" type="button" data-signature-add ${letterDraft.signatures.length >= MAX_SIGNATURES ? 'disabled' : ''}>＋ Tambah tanda tangan</button></div></div>
         <div class="inline-actions full-width">
-          <button class="button button-primary button-small" type="button" data-letter-save>Simpan template</button>
+          <button class="button button-primary button-small" type="button" data-letter-save>Simpan template</button><span class="saved-note" id="letter-saved" role="status"></span>
           ${letterDraft.id ? `<button class="button button-quiet button-small" type="button" data-letter-copy>Salin jadi template baru</button>
             <label class="button button-quiet button-small">Unggah kop surat<input type="file" accept="image/jpeg,image/png" data-letterhead hidden></label>
             ${letterDraft.letterhead_version ? '<button class="button button-quiet button-small" type="button" data-letterhead-remove>Hapus kop</button>' : ''}
@@ -1076,6 +1108,7 @@ const FEATURE_CLICKS = {
   'data-card-save': async () => {
     cardDraft = await saveTemplate('/card-templates', cardDraft, { name: cardDraft.name, layout: cardDraft.layout });
     await loadDocuments();
+    showSaved('card-saved');
   },
   'data-card-background-remove': async () => {
     const result = await financeApi(`/card-templates/${encodeURIComponent(cardDraft.id)}/image`, { method: 'DELETE' });
@@ -1099,7 +1132,15 @@ const FEATURE_CLICKS = {
     const { name, paper, body, signatures } = letterDraft;
     letterDraft = await saveTemplate('/letter-templates', letterDraft, { name, paper, body, signatures });
     await loadDocuments();
+    showSaved('letter-saved');
   },
+  'data-signature-add': () => {
+    if (letterDraft.signatures.length >= MAX_SIGNATURES) return;
+    letterDraft.signatures.push({ role: '', name: '' });
+    refreshSignatures();
+    document.querySelector(`[data-signature="${letterDraft.signatures.length - 1}.role"]`).focus();
+  },
+  'data-signature-remove': element => { letterDraft.signatures.splice(Number(element.dataset.signatureRemove), 1); refreshSignatures(); },
   'data-letter-copy': () => { letterDraft = { ...letterDraft, id: '', name: `${letterDraft.name} (salinan)`, letterhead_version: null }; render(); },
   'data-letterhead-remove': async () => {
     const result = await financeApi(`/letter-templates/${encodeURIComponent(letterDraft.id)}/image`, { method: 'DELETE' });
@@ -1154,7 +1195,6 @@ const FEATURE_INPUTS = {
   },
   'data-signature': element => {
     const [index, key] = element.dataset.signature.split('.');
-    letterDraft.signatures[index] ??= { role: '', name: '' };
     letterDraft.signatures[index][key] = element.value;
     refreshLetterPreview();
   },
