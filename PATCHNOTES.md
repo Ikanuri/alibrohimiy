@@ -3,6 +3,16 @@
 Ringkasan bergambar untuk pengguna. Rincian teknis ada di [CHANGELOG.md](CHANGELOG.md).
 Semua nama, foto, dan data pada gambar adalah **data contoh**.
 
+## 0.1.2 (26 Desember 2026)
+
+Tidak ada migrasi database baru.
+
+### Kartu santri: alamat
+
+Kartu bisa memuat alamat (dusun, desa, kecamatan, kabupaten). Label dan lebar teksnya bisa diatur. Pada template yang sudah tersimpan, isian ini tersembunyi sampai dicentang.
+
+![Kartu santri dengan alamat](docs/patchnotes/0.1.2/01-kartu-santri.png)
+
 ## 0.1.1 (26 Desember 2026)
 
 Tidak ada migrasi database baru.
