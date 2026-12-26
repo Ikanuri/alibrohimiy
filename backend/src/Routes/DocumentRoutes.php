@@ -43,12 +43,19 @@ final class DocumentRoutes
             'bold' => ($f['bold'] ?? $bold) === true,
             'color' => preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($f['color'] ?? '')) ? $f['color'] : '#000000',
         ];
+        // Label di depan isian, misalnya "Ayah:". Boleh dikosongkan.
+        $labeled = static fn (array $f, float $y, string $label): array => $text($f, 5, $y, 8, false) + [
+            'label' => mb_substr(trim(is_string($f['label'] ?? null) ? $f['label'] : $label), 0, 20),
+        ];
         return [
             'widthMm' => self::number($input, 'widthMm', 30, 200, 85.6),
             'heightMm' => self::number($input, 'heightMm', 30, 200, 54),
-            'name' => $text($field('name'), 5, 40, 11, true),
-            'nis' => $text($field('nis'), 5, 52, 9, false),
-            'qr' => $place($field('qr'), 5, 65) + ['sizeMm' => self::number($field('qr'), 'sizeMm', 8, 60, 16)],
+            'name' => $text($field('name'), 5, 28, 11, true),
+            'nis' => $text($field('nis'), 5, 39, 9, false),
+            'birth' => $labeled($field('birth'), 50, 'Tetala:'),
+            'father' => $labeled($field('father'), 60, 'Ayah:'),
+            'mother' => $labeled($field('mother'), 70, 'Ibu:'),
+            'qr' => $place($field('qr'), 75, 75) + ['sizeMm' => self::number($field('qr'), 'sizeMm', 8, 60, 12)],
             'photo' => $place($field('photo'), 72, 22) + [
                 'widthMm' => self::number($field('photo'), 'widthMm', 8, 80, 21),
                 'heightMm' => self::number($field('photo'), 'heightMm', 8, 80, 28),
